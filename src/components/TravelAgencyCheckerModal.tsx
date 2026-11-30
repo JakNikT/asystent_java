@@ -11,6 +11,7 @@ import {
   type TravelAgencyResult
 } from '../utils/travelAgencyMatcher';
 import { createLogger } from '../utils/logger';
+import { buildPrintHtml, printHtml } from '../utils/travelAgencyPrint';
 
 const logger = createLogger('TravelAgencyCheckerModal');
 
@@ -89,9 +90,19 @@ export const TravelAgencyCheckerModal: React.FC<TravelAgencyCheckerModalProps> =
 
         {result && (
           <div className="space-y-4">
-            <div className="p-4 bg-brand-dark/40 rounded-[20px] border border-white/10 text-white/90">
-              Uczestników na liście: <b>{result.checkedParticipants}</b> · wypożycza sprzęt:{' '}
-              <b className="text-green-400">{clientsCount}</b>
+            <div className="p-4 bg-brand-dark/40 rounded-[20px] border border-white/10 text-white/90 flex items-center justify-between gap-4">
+              <span>
+                Uczestników na liście: <b>{result.checkedParticipants}</b> · wypożycza sprzęt:{' '}
+                <b className="text-green-400">{clientsCount}</b>
+              </span>
+              {result.matches.length > 0 && (
+                <Button
+                  variant="outline"
+                  onClick={() => printHtml(buildPrintHtml(result, fileName, new Date()))}
+                >
+                  🖨️ Drukuj listę
+                </Button>
+              )}
             </div>
 
             {result.matches.length === 0 ? (
@@ -106,16 +117,26 @@ export const TravelAgencyCheckerModal: React.FC<TravelAgencyCheckerModalProps> =
                 >
                   <div className="font-semibold text-lg text-white">{m.participant}</div>
                   <div className="text-sm text-white/60 mb-2">w FireSnow: {m.client}</div>
-                  <ul className="space-y-1 text-sm text-white/90">
-                    {m.reservations.map((r, i) => (
-                      <li key={`${r.numer}-${r.kod}-${i}`}>
-                        <span className="text-white/60">
-                          {r.source === 'rental' ? 'wypożyczenie' : 'rezerwacja'} {r.numer} · {r.od} – {r.do}
-                        </span>{' '}
-                        {r.sprzet}
-                      </li>
+                  <div className="space-y-3">
+                    {m.contracts.map((c, ci) => (
+                      <div key={`${c.source}-${c.numer}-${ci}`} className="text-sm text-white/90">
+                        <div className="text-white/60">
+                          {c.source === 'rental' ? 'wypożyczenie' : 'rezerwacja'}
+                          {c.numer ? ` ${c.numer}` : ''} · {c.od || '?'} – {c.do || '?'}
+                        </div>
+                        {c.uwagi && (
+                          <div className="whitespace-pre-wrap text-yellow-200/90">Uwagi: {c.uwagi}</div>
+                        )}
+                        <ul className="mt-1 space-y-0.5">
+                          {c.items.map((item, ii) => (
+                            <li key={`${item.kod}-${ii}`}>
+                              {item.sprzet} <span className="text-white/60">· kod: {item.kod || '—'}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               ))
             )}

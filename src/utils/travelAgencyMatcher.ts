@@ -78,11 +78,26 @@ export function parseParticipantsFromWorkbook(data: Uint8Array): string[] {
   throw new Error('Nie znaleziono kolumny "Uczestnik" w pliku');
 }
 
+export interface ContractItem {
+  sprzet: string;
+  kod: string;
+}
+
+/** Jedna umowa (rezerwacja lub wypożyczenie) klienta: wspólne daty i uwagi, pod nimi sprzęt z kodami. */
+export interface ContractGroup {
+  numer: string;
+  source: 'reservation' | 'rental';
+  od: string;
+  do: string;
+  uwagi: string;
+  items: ContractItem[];
+}
+
 export interface TravelAgencyMatch {
   participant: string;
   /** Nazwa klienta tak jak w FireSnow */
   client: string;
-  reservations: ReservationData[];
+  contracts: ContractGroup[];
 }
 
 export interface TravelAgencyResult {
@@ -100,6 +115,27 @@ export function namesMatch(a: string[], b: string[]): boolean {
   const [small, big] = a.length <= b.length ? [a, b] : [b, a];
   const bigSet = new Set(big);
   return small.every(t => bigSet.has(t));
+}
+
+const isoDay = (value: string): string => value.slice(0, 10);
+
+/** Pozycje jednego dokumentu umowy łączymy w jedną umowę; bez numeru dokumentu grupujemy po źródle i datach. */
+export function groupByContract(reservations: ReservationData[]): ContractGroup[] {
+  const groups = new Map<string, ContractGroup>();
+  for (const r of reservations) {
+    const source = r.source ?? 'reservation';
+    const od = isoDay(r.od ?? '');
+    const doDay = isoDay(r.do ?? '');
+    const key = r.numer_umowy ? `${source}|${r.numer_umowy}` : `${source}|${od}|${doDay}`;
+    const group = groups.get(key) ?? { numer: r.numer_umowy ?? '', source, od, do: doDay, uwagi: '', items: [] };
+    // Pozycje jednej umowy mogą mieć różne daty - pokazujemy cały okres (daty ISO porównują się jako tekst)
+    if (od && (!group.od || od < group.od)) group.od = od;
+    if (doDay && doDay > group.do) group.do = doDay;
+    group.uwagi ||= r.uwagi_umowy?.trim() ?? '';
+    group.items.push({ sprzet: r.sprzet, kod: r.kod });
+    groups.set(key, group);
+  }
+  return Array.from(groups.values());
 }
 
 export function matchParticipantsToReservations(
@@ -122,7 +158,7 @@ export function matchParticipantsToReservations(
     const tokens = nameTokens(participant);
     for (const [client, entry] of byClient) {
       if (namesMatch(tokens, entry.tokens)) {
-        matches.push({ participant, client, reservations: entry.items });
+        matches.push({ participant, client, contracts: groupByContract(entry.items) });
       }
     }
   }

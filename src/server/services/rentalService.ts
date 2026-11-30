@@ -46,6 +46,8 @@ function mapFireSnowRental(item: FireSnowRental): Reservation {
         cena: item.cena ? item.cena.toString() : '0',
         zaplacono: (item as { zaplacono?: number }).zaplacono ? (item as { zaplacono: number }).zaplacono.toString() : '0',
         numer: (item as { numer_dokumentu?: string }).numer_dokumentu || `WYP-${(item as { session_id?: string }).session_id || '?'}`,
+        numer_umowy: item.numer_dokumentu || undefined,
+        uwagi_umowy: item.uwagi_umowy || '',
         typumowy: 'STANDARD',
         obiekt_id: item.obiekt_id as number | undefined,
         klient_id: item.klient_id,

@@ -11,6 +11,8 @@ export interface ReservationData {
   cena?: string;        // Cena (opcjonalna, domyślnie 0)
   zaplacono?: string;   // Zapłacono (opcjonalne, domyślnie 0)
   uwagi?: string;       // Uwagi (opcjonalne)
+  numer_umowy?: string; // Numer dokumentu umowy - wspólny dla pozycji tej samej umowy
+  uwagi_umowy?: string; // Uwagi do całej umowy (dokumentu)
   source?: 'reservation' | 'rental'; // Źródło danych: rezerwacja lub wypożyczenie
   parent_group_id?: number | null; // ID grupy głównej sprzętu (dla kategoryzacji)
   status?: number;      // 0 = aktywna rezerwacja, != 0 = wydana/nieaktywna (z FireSnow)
