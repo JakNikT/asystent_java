@@ -54,8 +54,15 @@ function isSkiOrBoot(reservation: ReservationData): boolean {
   // src/utils/conflictDetector.ts: Sprawdzanie typu sprzętu na podstawie parent_group_id
   // Equipment type IDs for skis and boots
   const SKI_BOOT_PARENT_GROUP_IDS = [
+    // Sezon 27
+    130615, // NARTY TOP
+    130679, // NARTY VIP
+    131174, // NARTY JUNIOR
+    131361, // BUTY DOROSLE
+    131364, // BUTY JUNIOR
+    // Sezon 26
     82293, // NARTY TOP
-    82412, // NARTY VIP  
+    82412, // NARTY VIP
     82758, // NARTY JUNIOR
     82738, // BUTY DOROSLE
     82827  // BUTY JUNIOR
@@ -88,10 +95,12 @@ function detectConflictsForEquipment(
   // Sortuj chronologicznie
   const sorted = sortReservationsChronologically(reservations);
   
-  // Sprawdź przerwy między kolejnymi rezerwacjami
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const res1 = sorted[i];
-    const res2 = sorted[i + 1];
+  // Każdą rezerwację porównujemy z tą z dotychczasowych, która kończy się najpóźniej - samo porównanie
+  // sąsiadów pomijało nakładanie się z wcześniejszą, długą rezerwacją (A: 1-20, B: 3-5, C: 10-12 -> A i C)
+  let latest = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    const res1 = latest;
+    const res2 = sorted[i];
     
     const endDate1 = new Date(res1.do);
     const startDate2 = new Date(res2.od);
@@ -124,6 +133,8 @@ function detectConflictsForEquipment(
         przerwaDni: przerwaDni
       });
     }
+    
+    if (new Date(res2.do) > endDate1) latest = res2;
   }
   
   return conflicts;
