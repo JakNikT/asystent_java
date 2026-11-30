@@ -6,6 +6,9 @@ import EquipmentFilters from './EquipmentFilters';
 const ConflictCheckerModal = lazy(() =>
   import('../ConflictCheckerModal').then(m => ({ default: m.ConflictCheckerModal }))
 );
+const TravelAgencyCheckerModal = lazy(() =>
+  import('../TravelAgencyCheckerModal').then(m => ({ default: m.TravelAgencyCheckerModal }))
+);
 import type { AppMode } from '../../types/dashboard.types';
 
 interface DashboardHeaderProps {
@@ -28,6 +31,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   isEmployeeMode
 }) => {
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
+  const [isTravelAgencyModalOpen, setIsTravelAgencyModalOpen] = useState(false);
   
   return (
     <>
@@ -42,6 +46,26 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           title={isEmployeeMode ? 'Kliknij aby sprawdzić konflikty w kalendarzu sprzętu' : undefined}
         />
       </div>
+
+      {/* Porównanie listy biura podróży z klientami FireSnow (tylko pracownik - dane osobowe) */}
+      {isEmployeeMode && (
+        <div className="flex justify-center -mt-2 mb-2">
+          <button
+            onClick={() => setIsTravelAgencyModalOpen(true)}
+            className="px-4 py-2 rounded-lg bg-black/20 hover:bg-black/40 text-white/80 hover:text-white text-sm font-semibold transition-all"
+          >
+            🚌 Klienci biura podróży
+          </button>
+        </div>
+      )}
+      {isEmployeeMode && isTravelAgencyModalOpen && (
+        <Suspense fallback={null}>
+          <TravelAgencyCheckerModal
+            isOpen={isTravelAgencyModalOpen}
+            onClose={() => setIsTravelAgencyModalOpen(false)}
+          />
+        </Suspense>
+      )}
       
       {/* Modal sprawdzania konfliktów (tylko dla pracownika - zawiera dane klientów) */}
       {isEmployeeMode && isConflictModalOpen && (
