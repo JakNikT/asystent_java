@@ -11,7 +11,8 @@ import {
   type TravelAgencyResult
 } from '../utils/travelAgencyMatcher';
 import { createLogger } from '../utils/logger';
-import { buildPrintHtml, printHtml } from '../utils/travelAgencyPrint';
+import { buildPrintHtml } from '../utils/travelAgencyPrint';
+import { printHtml } from '../utils/printHtml';
 
 const logger = createLogger('TravelAgencyCheckerModal');
 
