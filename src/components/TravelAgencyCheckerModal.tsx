@@ -131,6 +131,7 @@ export const TravelAgencyCheckerModal: React.FC<TravelAgencyCheckerModalProps> =
                           {c.items.map((item, ii) => (
                             <li key={`${item.kod}-${ii}`}>
                               {item.sprzet} <span className="text-white/60">· kod: {item.kod || '—'}</span>
+                              {item.uwagi && <span className="text-yellow-200/90"> · {item.uwagi}</span>}
                             </li>
                           ))}
                         </ul>

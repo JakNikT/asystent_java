@@ -81,6 +81,8 @@ export function parseParticipantsFromWorkbook(data: Uint8Array): string[] {
 export interface ContractItem {
   sprzet: string;
   kod: string;
+  /** Uwagi pozycji z rezerwacji (np. hotel, waga, skorupa) */
+  uwagi: string;
 }
 
 /** Jedna umowa (rezerwacja lub wypożyczenie) klienta: wspólne daty i uwagi, pod nimi sprzęt z kodami. */
@@ -132,7 +134,7 @@ export function groupByContract(reservations: ReservationData[]): ContractGroup[
     if (od && (!group.od || od < group.od)) group.od = od;
     if (doDay && doDay > group.do) group.do = doDay;
     group.uwagi ||= r.uwagi_umowy?.trim() ?? '';
-    group.items.push({ sprzet: r.sprzet, kod: r.kod });
+    group.items.push({ sprzet: r.sprzet, kod: r.kod, uwagi: r.uwagi?.trim() ?? '' });
     groups.set(key, group);
   }
   return Array.from(groups.values());

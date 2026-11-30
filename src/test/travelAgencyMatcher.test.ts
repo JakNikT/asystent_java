@@ -79,8 +79,8 @@ describe('groupByContract', () => {
 
   it('łączy pozycje jednej umowy: kody sprzętu, okres od najwcześniejszej do najpóźniejszej daty, uwagi umowy', () => {
     const groups = groupByContract([
-      pos({ numer_umowy: 'R 5/2026', sprzet: 'Narty A', kod: 'N1', od: '2026-12-05T10:00:00', do: '2026-12-12', uwagi_umowy: 'Angelo, odbiór w hotelu' }),
-      pos({ numer_umowy: 'R 5/2026', sprzet: 'Buty B', kod: 'B7', od: '2026-12-04', do: '2026-12-13T09:00:00', uwagi_umowy: '' })
+      pos({ numer_umowy: 'R 5/2026', sprzet: 'Narty A', kod: 'N1', uwagi: 'Hotel Angelo, 82 kg', od: '2026-12-05T10:00:00', do: '2026-12-12', uwagi_umowy: 'Angelo, odbiór w hotelu' }),
+      pos({ numer_umowy: 'R 5/2026', sprzet: 'Buty B', kod: 'B7', uwagi: ' skorupa 27.5 ', od: '2026-12-04', do: '2026-12-13T09:00:00', uwagi_umowy: '' })
     ]);
     expect(groups).toEqual([
       {
@@ -89,7 +89,10 @@ describe('groupByContract', () => {
         od: '2026-12-04',
         do: '2026-12-13',
         uwagi: 'Angelo, odbiór w hotelu',
-        items: [{ sprzet: 'Narty A', kod: 'N1' }, { sprzet: 'Buty B', kod: 'B7' }]
+        items: [
+          { sprzet: 'Narty A', kod: 'N1', uwagi: 'Hotel Angelo, 82 kg' },
+          { sprzet: 'Buty B', kod: 'B7', uwagi: 'skorupa 27.5' }
+        ]
       }
     ]);
   });
