@@ -35,10 +35,10 @@ export function buildPrintHtml(result: TravelAgencyResult, fileName: string | nu
           const period = `${escapeHtml(c.od || '?')} – ${escapeHtml(c.do || '?')}`;
           const notes = c.uwagi ? `<div class="notes">Uwagi: ${escapeHtml(c.uwagi)}</div>` : '';
           const rows = c.items
-            .map(i => `<tr><td>${escapeHtml(i.sprzet)}</td><td>${escapeHtml(i.kod)}</td><td>${escapeHtml(i.uwagi)}</td></tr>`)
+            .map(i => `<tr><td>${escapeHtml(i.sprzet)}</td><td>${escapeHtml(i.kod)}</td></tr>`)
             .join('');
           return `<div class="contract"><div class="head">${kind}${number} · ${period}</div>${notes}` +
-            `<table><thead><tr><th>Sprzęt</th><th>Kod</th><th>Uwagi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+            `<table><thead><tr><th>Sprzęt</th><th>Kod</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         })
         .join('');
       return `<div class="client"><h2>${escapeHtml(m.participant)}</h2>` +

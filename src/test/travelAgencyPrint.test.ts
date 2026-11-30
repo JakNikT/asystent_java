@@ -19,7 +19,7 @@ const result: TravelAgencyResult = {
           od: '2026-12-05',
           do: '2026-12-12',
           uwagi: 'Odbiór <b>w hotelu</b> & zwrot',
-          items: [{ sprzet: 'Narty "Rossignol"', kod: 'N-101', uwagi: 'Hotel Angelo, 82 kg, skorupa 27.5' }]
+          items: [{ sprzet: 'Narty "Rossignol"', kod: 'N-101' }]
         }
       ]
     }
@@ -32,7 +32,6 @@ describe('buildPrintHtml', () => {
     expect(html).toContain('Jan Kowalski');
     expect(html).toContain('2026-12-05 – 2026-12-12');
     expect(html).toContain('N-101');
-    expect(html).toContain('Hotel Angelo, 82 kg, skorupa 27.5');
     expect(html).toContain('Odbiór &lt;b&gt;w hotelu&lt;/b&gt; &amp; zwrot');
     expect(html).toContain('Narty &quot;Rossignol&quot;');
     expect(html).not.toContain('<b>w hotelu</b>');
