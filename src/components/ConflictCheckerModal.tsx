@@ -12,6 +12,8 @@ import { DatePickerButton } from './DatePickerButton';
 import { SERVICE_BUFFER_DAYS } from '../utils/availability';
 import { dateToISO } from '../utils/dateParts';
 import { createLogger } from '../utils/logger';
+import { buildConflictPrintHtml } from '../utils/conflictPrint';
+import { printHtml } from '../utils/printHtml';
 
 const logger = createLogger('ConflictCheckerModal');
 
@@ -109,6 +111,14 @@ export const ConflictCheckerModal: React.FC<ConflictCheckerModalProps> = ({
           {analysisResult && (
             <Button variant="outline" onClick={handleReset}>
               Nowa analiza
+            </Button>
+          )}
+          {analysisResult && analysisResult.sprzetyZKonfliktami.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => printHtml(buildConflictPrintHtml(analysisResult, new Date()))}
+            >
+              🖨️ Drukuj listę
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>

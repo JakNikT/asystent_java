@@ -2,11 +2,7 @@
 
 import type { TravelAgencyResult } from './travelAgencyMatcher';
 
-const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]!);
-}
+import { escapeHtml } from './printHtml';
 
 const PRINT_STYLES = `
   body { font-family: Arial, sans-serif; font-size: 12px; color: #000; margin: 16px; }
@@ -51,19 +47,4 @@ export function buildPrintHtml(result: TravelAgencyResult, fileName: string | nu
     `<style>${PRINT_STYLES}</style></head><body><h1>Klienci biura podróży wypożyczający sprzęt</h1>` +
     `<div class="meta">Wydruk: ${escapeHtml(printedAt.toLocaleString('pl-PL'))}${source} · ` +
     `na liście: ${result.checkedParticipants} · wypożycza: ${clients}</div>${body}</body></html>`;
-}
-
-/** Drukuje HTML przez ukryty iframe (bez okna pop-up, które blokują przeglądarki). */
-export function printHtml(html: string): void {
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
-  frame.srcdoc = html;
-  frame.onload = () => {
-    const win = frame.contentWindow;
-    if (!win) return;
-    win.onafterprint = () => frame.remove();
-    win.focus();
-    win.print();
-  };
-  document.body.appendChild(frame);
 }
