@@ -18,6 +18,8 @@ export interface FireSnowReservation {
   cena?: number;
   typumowy?: string;
   uwagi?: string;
+  numer_dokumentu?: string;
+  uwagi_umowy?: string; // uwagi do całej umowy (dokument), w odróżnieniu od uwagi pozycji
   obiekt_id?: number;
   parent_group_id?: number | null;
   status?: number; // 0 = aktywna, != 0 = wydana/nieaktywna
@@ -37,6 +39,8 @@ export interface Reservation {
   numer: string;
   typumowy: string;
   uwagi?: string;
+  numer_umowy?: string; // numer dokumentu umowy - wspólny dla wszystkich pozycji umowy
+  uwagi_umowy?: string; // uwagi do całej umowy
   obiekt_id?: number;
   klient_id?: number;
   parent_group_id?: number | null;
@@ -67,6 +71,7 @@ export interface FireSnowRental {
   obiekt_id?: number;
   parent_group_id?: number | null;
   numer_dokumentu?: string;
+  uwagi_umowy?: string;
   session_id?: string;
 }
 

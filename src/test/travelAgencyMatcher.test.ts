@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import {
+  groupByContract,
   matchParticipantsToReservations,
   nameTokens,
   parseParticipantsFromWorkbook
@@ -63,12 +64,42 @@ describe('matchParticipantsToReservations', () => {
     expect(r.matches).toEqual([]);
   });
 
-  it('grupuje wszystkie pozycje jednego klienta i liczy unikalnych uczestników', () => {
+  it('liczy unikalnych uczestników, a pozycje jednego klienta trafiają do jego umów', () => {
     const r = matchParticipantsToReservations(
       ['Jan Kowalski', 'Jan Kowalski'],
       [res('Kowalski Jan', 'A'), res('Kowalski Jan', 'B')]
     );
     expect(r.checkedParticipants).toBe(1);
-    expect(r.matches[0].reservations).toHaveLength(2);
+    expect(r.matches).toHaveLength(1);
+  });
+});
+
+describe('groupByContract', () => {
+  const pos = (over: Partial<ReservationData>): ReservationData => ({ ...res('Kowalski Jan'), ...over });
+
+  it('łączy pozycje jednej umowy: kody sprzętu, okres od najwcześniejszej do najpóźniejszej daty, uwagi umowy', () => {
+    const groups = groupByContract([
+      pos({ numer_umowy: 'R 5/2026', sprzet: 'Narty A', kod: 'N1', od: '2026-12-05T10:00:00', do: '2026-12-12', uwagi_umowy: 'Angelo, odbiór w hotelu' }),
+      pos({ numer_umowy: 'R 5/2026', sprzet: 'Buty B', kod: 'B7', od: '2026-12-04', do: '2026-12-13T09:00:00', uwagi_umowy: '' })
+    ]);
+    expect(groups).toEqual([
+      {
+        numer: 'R 5/2026',
+        source: 'reservation',
+        od: '2026-12-04',
+        do: '2026-12-13',
+        uwagi: 'Angelo, odbiór w hotelu',
+        items: [{ sprzet: 'Narty A', kod: 'N1' }, { sprzet: 'Buty B', kod: 'B7' }]
+      }
+    ]);
+  });
+
+  it('rozdziela różne umowy oraz rezerwację i wypożyczenie o tym samym numerze', () => {
+    const groups = groupByContract([
+      pos({ numer_umowy: 'X', source: 'reservation' }),
+      pos({ numer_umowy: 'X', source: 'rental' }),
+      pos({ numer_umowy: 'Y', source: 'reservation' })
+    ]);
+    expect(groups).toHaveLength(3);
   });
 });

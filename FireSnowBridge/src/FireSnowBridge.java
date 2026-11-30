@@ -286,6 +286,8 @@ public class FireSnowBridge {
                     "  rp.ID as rezerwacja_id, " +
                     "  p.NAME as nazwa_sprzetu, " +
                     "  p.DESCRIPTION as uwagi, " +
+                    "  doc.NUMBER as numer_dokumentu, " +
+                    "  doc.DESCRIPTION as uwagi_umowy, " +
                     "  ae.CODE as kod_sprzetu, " +
                     "  rp.BEGINDATE as data_od, " +
                     "  rp.ENDDATE as data_do, " +
@@ -358,6 +360,8 @@ public class FireSnowBridge {
                     json.append("\"nazwisko\":\"").append(escapeJson(rs.getString("nazwisko"))).append("\",");
                     json.append("\"telefon\":\"").append(escapeJson(rs.getString("telefon"))).append("\",");
                     json.append("\"typumowy\":\"").append(escapeJson(rs.getString("typumowy"))).append("\",");
+                    json.append("\"numer_dokumentu\":\"").append(escapeJson(rs.getString("numer_dokumentu"))).append("\",");
+                    json.append("\"uwagi_umowy\":\"").append(escapeJson(rs.getString("uwagi_umowy"))).append("\",");
                     Long parentGroupId = rs.getLong("parent_group_id");
                     if (rs.wasNull()) {
                         json.append("\"parent_group_id\":null");
@@ -571,6 +575,7 @@ public class FireSnowBridge {
                     "  ae_equipment.NAME as nazwa_sprzetu, " +
                     "  ae_equipment.CODE as kod_sprzetu, " +
                     "  doc.NUMBER as numer_dokumentu, " +
+                    "  doc.DESCRIPTION as uwagi_umowy, " +
                     "  rg_parent.ID as parent_group_id " +
                     "FROM SESSIONINFOFGHJ si " +
                     "LEFT JOIN ABSTRACTENTITYCM ae_customer ON ae_customer.ID = si.CUSTOMER_ID " +
@@ -606,6 +611,7 @@ public class FireSnowBridge {
                     json.append("\"dokument_id\":").append(rs.getLong("dokument_id")).append(",");
                     json.append("\"klient_nazwa\":\"").append(escapeJson(rs.getString("klient_nazwa"))).append("\",");
                     json.append("\"numer_dokumentu\":\"").append(escapeJson(rs.getString("numer_dokumentu"))).append("\",");
+                    json.append("\"uwagi_umowy\":\"").append(escapeJson(rs.getString("uwagi_umowy"))).append("\",");
                     Long parentGroupId = rs.getLong("parent_group_id");
                     if (rs.wasNull()) {
                         json.append("\"parent_group_id\":null");
