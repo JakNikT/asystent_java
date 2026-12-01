@@ -19,6 +19,16 @@ import { createLogger } from '../../utils/logger';
 
 const logger = createLogger('useDashboardState');
 
+// Mapuje (typ sprzętu, kategoria) z przycisków strony głównej na klucz filtra widoku Przeglądaj
+const toBrowseFilterKey = (type: string, category: string): FilterKey => {
+  if (type === 'NARTY' && (category === 'TOP' || category === 'VIP' || category === 'JUNIOR')) return category;
+  if (type === 'BUTY' && category === 'JUNIOR') return 'BUTY_JUNIOR';
+  if (type === 'BUTY' && category === 'DOROSLE') return 'DOROSLE';
+  if (type === 'DESKI') return 'DESKI';
+  if (type === 'BUTY_SNOWBOARD') return 'BUTY_SNOWBOARD';
+  return 'all';
+};
+
 export interface DashboardStateReturn {
   // Stany
   tabs: TabData[];
@@ -274,12 +284,16 @@ export const useDashboardState = (): DashboardStateReturn => {
   };
 
   const handleShowAllEquipment = () => {
+    setEquipmentTypeFilter('');
+    setCategoryFilter('');
     handleBrowseMode(false);
   };
 
+  // Szybki filtr z głównej strony: ustaw filtr i otwórz widok Przeglądaj od razu na wybranej kategorii
   const handleQuickFilterInSearch = (type: string, category: string) => {
     setEquipmentTypeFilter(type);
     setCategoryFilter(category);
+    handleBrowseMode(true);
   };
 
   return {
@@ -351,7 +365,7 @@ export const useDashboardState = (): DashboardStateReturn => {
     loadDatabase,
 
     // Computed
-    computedInitialFilter: equipmentTypeFilter, // simplistic
+    computedInitialFilter: toBrowseFilterKey(equipmentTypeFilter, categoryFilter),
     parseDate,
 
     // Refs
