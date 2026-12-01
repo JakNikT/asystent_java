@@ -675,8 +675,11 @@ static class DostepnoscOkresHandler implements HttpHandler {
 final long MIN_TS = -62135596800000L + 86400000L;  // 0001-01-02
 final long MAX_TS = 253402214400000L;              // 9999-12-30
 final long TWO_DAYS_MS = 172800000L;
+// Bufor "po" liczony od północy dnia końca okresu: +2 dni + cały dzień, żeby rezerwacja zaczynająca się
+// w dniu (koniec + 2) o dowolnej godzinie (np. 11:00) też trafiła do wyniku (żółte ostrzeżenie, przerwa 1 dzień)
+final long AFTER_BUFFER_MS = TWO_DAYS_MS + 86400000L;
 long bufferBefore = (dateFrom < MIN_TS + TWO_DAYS_MS) ? MIN_TS : dateFrom - TWO_DAYS_MS; // -2 days
-long bufferAfter = (dateTo > MAX_TS - TWO_DAYS_MS) ? MAX_TS : dateTo + TWO_DAYS_MS;       // +2 days
+long bufferAfter = (dateTo > MAX_TS - AFTER_BUFFER_MS) ? MAX_TS : dateTo + AFTER_BUFFER_MS; // +2 days + dzień
 
 // Convert timestamps directly to SQL Timestamp (NOT through Date!)
 java.sql.Timestamp bufferBeforeTs = new java.sql.Timestamp(bufferBefore);
