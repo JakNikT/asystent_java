@@ -98,7 +98,7 @@ export const FreeEquipmentView: React.FC<FreeEquipmentViewProps> = ({ refreshTok
     }
 
     const sortRows = (a: EquipmentRow, b: EquipmentRow) =>
-      a.marka.localeCompare(b.marka, 'pl') || a.model.localeCompare(b.model, 'pl') || a.dlugosc - b.dlugosc;
+      a.dlugosc - b.dlugosc || a.marka.localeCompare(b.marka, 'pl') || a.model.localeCompare(b.model, 'pl');
     const toGroup = (key: string, label: string, rows: EquipmentRow[]) => {
       const sorted = rows
         .filter(r => r.free.length > 0) // widok pokazuje tylko pozycje, z których coś jest wolne
