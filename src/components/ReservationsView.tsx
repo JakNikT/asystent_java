@@ -3,6 +3,8 @@ import { ReservationApiClient } from '../services/reservationApiClient';
 import type { ReservationData } from '../types/reservation.types';
 import { createLogger } from '../utils/logger';
 import { EquipmentHandoutView } from './EquipmentHandoutView';
+import { FreeEquipmentView } from './FreeEquipmentView';
+import { SkiDataService } from '../services/skiDataService';
 import { DatePickerButton } from './DatePickerButton';
 import { loadAppState, saveAppState } from '../utils/localStorage';
 import type { ViewType } from '../types/viewTypes';
@@ -122,7 +124,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
       const saved = savedAppState?.reservationsViewType;
       // Explicit type guard
       if (saved === 'all' || saved === 'reservations' || saved === 'rentals' || saved === 'past' ||
-          saved === 'handout' || saved === 'returns' || saved === 'service' || saved === 'check') {
+          saved === 'handout' || saved === 'returns' || saved === 'service' || saved === 'check' || saved === 'free') {
         return saved;
       }
       return 'handout' as ViewType;
@@ -140,6 +142,8 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
   const [returnsOnDate, setReturnsOnDate] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [returnsOverdue, setReturnsOverdue] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  // Zmiana wymusza ponowne wczytanie widoku "Wolny sprzęt"
+  const [refreshToken, setRefreshToken] = useState(0);
   // src/components/ReservationsView.tsx: Stany dla statystyk kategorii sprzętu w zwrotach
   const emptyStatsInit: EquipmentCategoryStats = {
     narty_top: { returned: 0, total: 0 },
@@ -447,6 +451,9 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
         if (returnDate) {
           await refreshReturnsCount();
         }
+      } else if (viewType === 'free') {
+        SkiDataService.clearCache();
+        setRefreshToken(t => t + 1);
       } else if (['all', 'reservations', 'rentals', 'past'].includes(viewType)) {
         await loadReservations(viewType as 'all' | 'reservations' | 'rentals' | 'past');
       }
@@ -496,9 +503,10 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
     if (viewType === 'handout' || viewType === 'service' || viewType === 'check') {
       // Dla widoku wydania, serwis i sprawdź - wczytaj wszystkie aktywne rezerwacje
       loadReservations('reservations');
-    } else if (viewType === 'returns') {
+    } else if (viewType === 'returns' || viewType === 'free') {
       // Dla widoku zwrotów - nie ładuj danych tutaj, countReturnsForDate robi to samodzielnie
       // Dane będą ładowane gdy użytkownik wybierze datę (w useEffect dla returnDate)
+      // Widok "Wolny sprzęt" ładuje sprzęt i rezerwacje samodzielnie (FreeEquipmentView)
     } else {
       loadReservations(viewType);
     }
@@ -1244,6 +1252,16 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
                   🕒 Przeszłe
                 </button>
                 <button
+                  onClick={() => setViewType('free')}
+                  title="Sprzęt, który aktualnie nie ma żadnych rezerwacji ani wypożyczeń"
+                  className={`px-4 lg:px-6 py-2 lg:py-3 rounded-lg font-bold uppercase tracking-wider transition-all shadow-sm text-sm lg:text-base ${viewType === 'free'
+                    ? 'bg-white/90 text-primary shadow-lg border border-white/20'
+                    : 'bg-[#0f2744]/50 text-white hover:bg-[#0f2744]/70 border border-white/5'
+                    }`}
+                >
+                  🟢 Wolny sprzęt
+                </button>
+                <button
                   onClick={handleFullRefresh}
                   disabled={isRefreshing || isLoading}
                   title="Wymuś natychmiastowe pobranie najnowszych danych z programu FireSnow"
@@ -1257,7 +1275,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
               </div>
 
               {/* Pola do wpisywania daty od i do - ukryj dla widoków specjalnych: wydania, serwis, sprawdź */}
-              {!['handout', 'service', 'check'].includes(viewType) && (
+              {!['handout', 'service', 'check', 'free'].includes(viewType) && (
                 <>
                   <div className="flex flex-col lg:flex-row gap-4 mb-4">
                     <div className="flex-1">
@@ -1347,7 +1365,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
           </div>
 
           {/* Wyszukiwanie - responsywne - ukryj dla widoku "Wydania" */}
-          {!['handout', 'service', 'check'].includes(viewType) && (
+          {!['handout', 'service', 'check', 'free'].includes(viewType) && (
             <div className="space-y-3">
               {/* Wyszukiwarka - responsywna */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
@@ -1405,6 +1423,8 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
         {/* Warunkowe renderowanie: Widok wydania/serwis/sprawdź lub tabela rezerwacji */}
         {viewType === 'returns' ? (
           renderReturnsView()
+        ) : viewType === 'free' ? (
+          <FreeEquipmentView refreshToken={refreshToken} />
         ) : viewType === 'handout' || viewType === 'service' || viewType === 'check' ? (
           <EquipmentHandoutView
             reservations={reservations}
