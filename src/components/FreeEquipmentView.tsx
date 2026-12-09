@@ -5,6 +5,9 @@ import { SkiDataService } from '../services/skiDataService';
 import { ReservationApiClient } from '../services/reservationApiClient';
 import type { SkiData } from '../types/ski.types';
 import { createLogger } from '../utils/logger';
+import { toastService } from '../hooks/useToast';
+import { EXPORT_COLUMNS, downloadCsv, printGroups } from '../utils/freeEquipmentExport';
+import type { ExportColumnKey, ExportGroup } from '../utils/freeEquipmentExport';
 
 const logger = createLogger('FreeEquipmentView');
 
@@ -47,12 +50,23 @@ const pieceLabel = (ski: SkiData): string => (ski.NUMER !== undefined ? String(s
 const comparePieces = (a: SkiData, b: SkiData): number =>
   (a.NUMER ?? Number.MAX_SAFE_INTEGER) - (b.NUMER ?? Number.MAX_SAFE_INTEGER) || a.KOD.localeCompare(b.KOD);
 
+const toggleInSet = <T,>(setter: React.Dispatch<React.SetStateAction<Set<T>>>, value: T): void =>
+  setter(prev => {
+    const next = new Set(prev);
+    if (!next.delete(value)) next.add(value);
+    return next;
+  });
+
 export const FreeEquipmentView: React.FC<FreeEquipmentViewProps> = ({ refreshToken }) => {
   const [allSkis, setAllSkis] = useState<SkiData[]>([]);
   const [busyCodes, setBusyCodes] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
+  const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
+  const [exportColumns, setExportColumns] = useState<Set<ExportColumnKey>>(
+    new Set(EXPORT_COLUMNS.map(c => c.key))
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +142,33 @@ export const FreeEquipmentView: React.FC<FreeEquipmentViewProps> = ({ refreshTok
     return { grouped: visible, freeTotal: free, pieceTotal: total };
   }, [allSkis, busyCodes, filterText]);
 
+  // Dane do eksportu: tylko zaznaczone grupy (z uwzględnieniem aktualnego wyszukiwania)
+  const exportGroups = useMemo<ExportGroup[]>(
+    () =>
+      grouped
+        .filter(g => !hiddenGroups.has(g.key))
+        .map(g => ({
+          label: g.label,
+          rows: g.rows.map(r => ({
+            marka: r.marka,
+            model: r.model,
+            dlugosc: String(r.dlugosc),
+            wolne: `${r.free.length}/${r.free.length + r.busy.length}`,
+            numeryWolne: r.free.map(pieceLabel).join(', '),
+            numeryZajete: r.busy.map(pieceLabel).join(', '),
+          })),
+        })),
+    [grouped, hiddenGroups]
+  );
+  const columnKeys = EXPORT_COLUMNS.map(c => c.key).filter(k => exportColumns.has(k));
+  const canExport = exportGroups.length > 0 && columnKeys.length > 0;
+
+  const handlePrint = () => {
+    if (!printGroups(exportGroups, columnKeys)) {
+      toastService.showError('Przeglądarka zablokowała okno wydruku - zezwól na wyskakujące okna dla tej strony.');
+    }
+  };
+
   if (isLoading) {
     return <div className="text-center text-white text-xl py-20">Ładowanie sprzętu...</div>;
   }
@@ -166,6 +207,63 @@ export const FreeEquipmentView: React.FC<FreeEquipmentViewProps> = ({ refreshTok
           )}
         </div>
       </div>
+
+      {grouped.length > 0 && (
+        <div className="bg-black/20 rounded-xl border border-white/10 shadow-lg backdrop-blur-md p-4 lg:p-6 space-y-4">
+          <h3 className="text-white font-black uppercase tracking-wider">🖨️ Zapis i wydruk</h3>
+          <div>
+            <p className="text-white/70 text-xs uppercase tracking-wider mb-2">Grupy sprzętu</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {grouped.map(group => (
+                <label key={group.key} className="flex items-center gap-2 cursor-pointer text-white text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!hiddenGroups.has(group.key)}
+                    onChange={() => toggleInSet(setHiddenGroups, group.key)}
+                    className="w-4 h-4 cursor-pointer"
+                  />
+                  {group.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-white/70 text-xs uppercase tracking-wider mb-2">Kolumny</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {EXPORT_COLUMNS.map(col => (
+                <label key={col.key} className="flex items-center gap-2 cursor-pointer text-white text-sm">
+                  <input
+                    type="checkbox"
+                    checked={exportColumns.has(col.key)}
+                    onChange={() => toggleInSet(setExportColumns, col.key)}
+                    className="w-4 h-4 cursor-pointer"
+                  />
+                  {col.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handlePrint}
+              disabled={!canExport}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold uppercase tracking-wider transition-all shadow-sm border border-white/10"
+            >
+              🖨️ Drukuj
+            </button>
+            <button
+              onClick={() => downloadCsv(exportGroups, columnKeys)}
+              disabled={!canExport}
+              className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold uppercase tracking-wider transition-all shadow-sm border border-white/10"
+            >
+              💾 Zapisz CSV
+            </button>
+            <span className="text-white/60 text-xs">
+              {canExport ? 'Uwzględnia aktualne wyszukiwanie.' : 'Zaznacz co najmniej jedną grupę i jedną kolumnę.'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {grouped.length === 0 ? (
         <div className="bg-black/20 rounded-xl border border-white/10 shadow-lg backdrop-blur-md p-12 text-center text-white/70">
