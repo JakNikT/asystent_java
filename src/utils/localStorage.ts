@@ -16,6 +16,9 @@ export interface ClientWithReservation {
   do: string;
   equipment: Array<{ equipment: string; kod: string; category: string }>;
   totalItems: number;
+  uwagi: string;
+  total: number;
+  paid: number;
 }
 
 // Interface dla stanu widoku "wydaj"

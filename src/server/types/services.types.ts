@@ -16,6 +16,8 @@ export interface FireSnowReservation {
   data_od?: string;
   data_do?: string;
   cena?: number;
+  cena_po_rabacie?: number; // cena po rabacie procentowym i kwotowym pozycji
+  zaplacono?: number; // wpłata (zaliczka) na pozycję
   typumowy?: string;
   uwagi?: string;
   numer_dokumentu?: string;
@@ -36,6 +38,7 @@ export interface Reservation {
   do: string;
   cena: string;
   zaplacono: string;
+  cena_po_rabacie?: string; // cena po rabacie pozycji (tylko rezerwacje z endpointu dla daty)
   numer: string;
   typumowy: string;
   uwagi?: string;

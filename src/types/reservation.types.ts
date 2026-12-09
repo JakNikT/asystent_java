@@ -9,6 +9,7 @@ export interface ReservationData {
   typumowy: string;     // Typ umowy: "PROMOTOR" lub "STANDARD"
   numer: string;        // Numer rezerwacji (np. "P 71/10/2025")
   cena?: string;        // Cena (opcjonalna, domyślnie 0)
+  cena_po_rabacie?: string; // Cena po rabacie (tylko rezerwacje z endpointu dla daty)
   zaplacono?: string;   // Zapłacono (opcjonalne, domyślnie 0)
   uwagi?: string;       // Uwagi (opcjonalne)
   numer_umowy?: string; // Numer dokumentu umowy - wspólny dla pozycji tej samej umowy

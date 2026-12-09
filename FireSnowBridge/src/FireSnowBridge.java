@@ -1009,6 +1009,11 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "  rp.BEGINDATE as data_od, " +
                     "  rp.ENDDATE as data_do, " +
                     "  rp.PRICE as cena, " +
+                    "  rp.PERCENTDISCOUNTHIB as rabat_procent, " +
+                    "  rp.VALUEDISCOUNTHIB as rabat_kwota, " +
+                    "  rp.PAYMENT as zaplacono, " +
+                    "  doc.NUMBER as numer_dokumentu, " +
+                    "  doc.DESCRIPTION as uwagi_umowy, " +
                     "  rp.RENTOBJECT_ID as obiekt_id, " +
                     "  rp.CUSTOMER_ID as klient_id, " +
                     "  CASE WHEN rental.ID IS NOT NULL THEN 1 ELSE COALESCE(rp.STATUS, 0) END as status, " +
@@ -1065,6 +1070,15 @@ ResultSet rsRent = stmtRent.executeQuery();
                     json.append("\"data_od\":\"").append(rs.getTimestamp("data_od")).append("\",");
                     json.append("\"data_do\":\"").append(rs.getTimestamp("data_do")).append("\",");
                     json.append("\"cena\":").append(rs.getDouble("cena")).append(",");
+                    // Płatność i rabat pozycji (NULL w bazie = 0); cena po rabacie = PRICE * (1 - procent) - rabat kwotowy
+                    double cenaBrutto = rs.getDouble("cena");
+                    double rabatProcent = rs.getDouble("rabat_procent");
+                    double rabatKwota = rs.getDouble("rabat_kwota");
+                    double cenaPoRabacie = Math.max(0, cenaBrutto * (1 - rabatProcent) - rabatKwota);
+                    json.append("\"cena_po_rabacie\":").append(Math.round(cenaPoRabacie * 100) / 100.0).append(",");
+                    json.append("\"zaplacono\":").append(rs.getDouble("zaplacono")).append(",");
+                    json.append("\"numer_dokumentu\":\"").append(escapeJson(rs.getString("numer_dokumentu"))).append("\",");
+                    json.append("\"uwagi_umowy\":\"").append(escapeJson(rs.getString("uwagi_umowy"))).append("\",");
                     json.append("\"obiekt_id\":").append(rs.getLong("obiekt_id")).append(",");
                     json.append("\"klient_id\":").append(rs.getLong("klient_id")).append(",");
 

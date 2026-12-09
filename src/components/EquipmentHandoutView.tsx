@@ -34,6 +34,9 @@ interface ClientWithReservation {
   do: string;
   equipment: EquipmentListItem[]; // Płaska lista sprzętu w kolejności z umowy
   totalItems: number;
+  uwagi: string; // Uwagi z umowy (unikalne, rozdzielone nową linią)
+  total: number; // Wartość pozycji po rabatach
+  paid: number; // Wpłacona kwota
 }
 
 // Interface dla pozycji sprzętu w widoku serwisowym
@@ -245,11 +248,6 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
       const grouped = new Map<string, ClientWithReservation>();
 
       resList.forEach(res => {
-        // Ignoruj pozycje PROMOTOR i inne nietypowe
-        if (!res.sprzet || res.sprzet.toLowerCase().includes('promotor')) {
-          return;
-        }
-
         const key = `${res.klient.trim()}_${res.od}_${res.do}`;
 
         if (!grouped.has(key)) {
@@ -258,11 +256,27 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
             od: res.od,
             do: res.do,
             equipment: [],
-            totalItems: 0
+            totalItems: 0,
+            uwagi: '',
+            total: 0,
+            paid: 0
           });
         }
 
         const client = grouped.get(key)!;
+
+        // Kwoty i uwagi umowy zbieramy ze wszystkich pozycji (także PROMOTOR) - zaliczka może być na dowolnej z nich
+        client.total += parseFloat(res.cena_po_rabacie ?? res.cena ?? '0') || 0;
+        client.paid += parseFloat(res.zaplacono ?? '0') || 0;
+        const note = res.uwagi_umowy?.trim();
+        if (note && !client.uwagi.split('\n').includes(note)) {
+          client.uwagi = client.uwagi ? `${client.uwagi}\n${note}` : note;
+        }
+
+        // Ignoruj pozycje PROMOTOR i inne nietypowe
+        if (!res.sprzet || res.sprzet.toLowerCase().includes('promotor')) {
+          return;
+        }
 
         // Dodaj sprzęt w kolejności z umowy (nie sortuj)
         client.equipment.push({
@@ -273,12 +287,14 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
         client.totalItems++;
       });
 
-      // Konwertuj do tablicy i sortuj klientów alfabetycznie
-      return Array.from(grouped.values()).sort((a, b) => {
-        const nameA = a.klient.toUpperCase();
-        const nameB = b.klient.toUpperCase();
-        return nameA.localeCompare(nameB);
-      });
+      // Konwertuj do tablicy (bez klientów mających wyłącznie pozycje PROMOTOR) i sortuj alfabetycznie
+      return Array.from(grouped.values())
+        .filter(client => client.totalItems > 0)
+        .sort((a, b) => {
+          const nameA = a.klient.toUpperCase();
+          const nameB = b.klient.toUpperCase();
+          return nameA.localeCompare(nameB);
+        });
     };
 
     const active = groupByClient(activeReservations);
@@ -905,6 +921,9 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
                           clientsForDate.active.map(c => ({
                             klient: c.klient,
                             period: `${formatDate(c.od)} → ${formatDate(c.do)}`,
+                            uwagi: c.uwagi,
+                            total: c.total,
+                            paid: c.paid,
                             items: c.equipment.map(e => ({ sprzet: e.equipment, kod: e.kod }))
                           })),
                           new Date()
