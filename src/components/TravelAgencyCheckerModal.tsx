@@ -36,7 +36,7 @@ export const TravelAgencyCheckerModal: React.FC<TravelAgencyCheckerModalProps> =
     try {
       const participants = parseParticipantsFromWorkbook(new Uint8Array(await file.arrayBuffer()));
       if (participants.length === 0) {
-        throw new Error('Kolumna "Uczestnik" jest pusta');
+        throw new Error('Kolumny "name" i "surname" są puste');
       }
 
       // Świeże dane - sprawdzamy stan na teraz
@@ -59,7 +59,7 @@ export const TravelAgencyCheckerModal: React.FC<TravelAgencyCheckerModalProps> =
       isOpen={isOpen}
       onClose={onClose}
       title="Klienci biura podróży"
-      description="Wybierz plik z listą uczestników (kolumna „Uczestnik”) - sprawdzimy kto ma rezerwację lub wypożyczenie sprzętu"
+      description="Wybierz plik z listą uczestników (kolumny „name” i „surname”) - sprawdzimy kto ma rezerwację lub wypożyczenie sprzętu"
       className="max-w-[95vw] w-full max-h-[95vh] overflow-y-auto bg-brand-dark/50 backdrop-blur-sm border-white/10"
       footer={<Button variant="outline" onClick={onClose}>Zamknij</Button>}
     >

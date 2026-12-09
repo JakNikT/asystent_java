@@ -3,7 +3,8 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import type { ReservationData } from '../types/reservation.types';
 
-const HEADER_NAMES = ['uczestnik', 'uczestnicy'];
+const NAME_HEADER = 'name';
+const SURNAME_HEADER = 'surname';
 // Dopiski w liście biura, które nie są częścią nazwiska
 const IGNORED_TOKENS = ['staff'];
 
@@ -35,8 +36,8 @@ function richText(el: Element): string {
 }
 
 /**
- * Wyciąga imiona i nazwiska z kolumny "Uczestnik" pliku xlsx/xlsm (pierwszy arkusz z takim nagłówkiem).
- * Makra (vbaProject.bin) są ignorowane - czytamy tylko dane.
+ * Wyciąga imiona i nazwiska z kolumn "name" i "surname" pliku xlsx/xlsm (pierwszy arkusz z takimi nagłówkami
+ * w jednym wierszu). Makra (vbaProject.bin) są ignorowane - czytamy tylko dane.
  */
 export function parseParticipantsFromWorkbook(data: Uint8Array): string[] {
   const files = unzipSync(data, {
@@ -67,15 +68,26 @@ export function parseParticipantsFromWorkbook(data: Uint8Array): string[] {
       return { ref, col: ref.replace(/\d+/g, ''), row: Number(ref.replace(/\D+/g, '')), text: text.trim() };
     });
 
-    const header = cells.find(c => HEADER_NAMES.includes(c.text.toLowerCase()));
-    if (!header) continue;
+    const nameHeader = cells.find(c => c.text.toLowerCase() === NAME_HEADER);
+    const surnameHeader = nameHeader && cells.find(c => c.row === nameHeader.row && c.text.toLowerCase() === SURNAME_HEADER);
+    if (!nameHeader || !surnameHeader) continue;
 
-    return cells
-      .filter(c => c.col === header.col && c.row > header.row && c.text)
-      .map(c => c.text);
+    // Imię i nazwisko z tego samego wiersza; wiersze bez żadnej z dwóch wartości pomijamy
+    const byRow = new Map<number, { name: string; surname: string }>();
+    for (const c of cells) {
+      if (c.row <= nameHeader.row || !c.text) continue;
+      const entry = byRow.get(c.row) ?? { name: '', surname: '' };
+      if (c.col === nameHeader.col) entry.name = c.text;
+      else if (c.col === surnameHeader.col) entry.surname = c.text;
+      else continue;
+      byRow.set(c.row, entry);
+    }
+    return [...byRow.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, e]) => `${e.name} ${e.surname}`.trim());
   }
 
-  throw new Error('Nie znaleziono kolumny "Uczestnik" w pliku');
+  throw new Error('Nie znaleziono kolumn "name" i "surname" w pliku');
 }
 
 export interface ContractItem {

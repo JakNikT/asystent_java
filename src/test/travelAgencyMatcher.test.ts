@@ -24,20 +24,30 @@ const workbook = (sharedStrings: string[], sheetXml: string) =>
   });
 
 describe('parseParticipantsFromWorkbook', () => {
-  it('czyta kolumnę pod nagłówkiem "Uczestnik", pomija inne kolumny i puste komórki', () => {
+  it('łączy kolumny "name" i "surname", pomija inne kolumny, puste wiersze i wiersze nad nagłówkiem', () => {
     const data = workbook(
-      ['Pokój', 'Uczestnik', 'Anna Nowak', 'Jan Kowalski', 'pok. 1'],
-      `<row r="7"><c r="A7" t="s"><v>0</v></c><c r="B7" t="s"><v>1</v></c></row>
-       <row r="8"><c r="A8" t="s"><v>4</v></c><c r="B8" t="s"><v>2</v></c></row>
-       <row r="9"><c r="A9" t="s"><v>4</v></c></row>
-       <row r="10"><c r="B10" t="s"><v>3</v></c></row>`
+      ['Pokój', 'name', 'surname', 'Anna', 'Nowak', 'Jan', 'Kowalski', 'pok. 1', 'Lista'],
+      `<row r="6"><c r="B6" t="s"><v>8</v></c></row>
+       <row r="7"><c r="A7" t="s"><v>0</v></c><c r="B7" t="s"><v>1</v></c><c r="C7" t="s"><v>2</v></c></row>
+       <row r="8"><c r="A8" t="s"><v>7</v></c><c r="B8" t="s"><v>3</v></c><c r="C8" t="s"><v>4</v></c></row>
+       <row r="9"><c r="A9" t="s"><v>7</v></c></row>
+       <row r="10"><c r="B10" t="s"><v>5</v></c><c r="C10" t="s"><v>6</v></c></row>`
     );
     expect(parseParticipantsFromWorkbook(data)).toEqual(['Anna Nowak', 'Jan Kowalski']);
   });
 
-  it('rzuca czytelny błąd gdy brak kolumny', () => {
-    const data = workbook(['x'], '<row r="1"><c r="A1" t="s"><v>0</v></c></row>');
-    expect(() => parseParticipantsFromWorkbook(data)).toThrow(/Uczestnik/);
+  it('rozpoznaje nagłówki bez względu na wielkość liter i kolejność kolumn', () => {
+    const data = workbook(
+      ['Surname', 'Name', 'Zielińska', 'Ewa'],
+      `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+       <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>`
+    );
+    expect(parseParticipantsFromWorkbook(data)).toEqual(['Ewa Zielińska']);
+  });
+
+  it('rzuca czytelny błąd gdy brak kolumn "name" i "surname"', () => {
+    const data = workbook(['Uczestnik'], '<row r="1"><c r="A1" t="s"><v>0</v></c></row>');
+    expect(() => parseParticipantsFromWorkbook(data)).toThrow(/surname/);
   });
 });
 
