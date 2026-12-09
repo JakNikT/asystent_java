@@ -34,7 +34,8 @@ export const buildCsv = (groups: ExportGroup[], columns: ExportColumnKey[]): str
   const lines = [['Grupa', ...cols.map(c => c.label)].map(escapeCsv).join(';')];
   for (const group of groups) {
     for (const row of group.rows) {
-      lines.push([plainLabel(group.label), ...cols.map(c => row[c.key])].map(escapeCsv).join(';'));
+      // Excel zamienia "2/6" na datę - formuła ="2/6" wymusza tekst
+      lines.push([plainLabel(group.label), ...cols.map(c => (c.key === 'wolne' ? `="${row[c.key]}"` : row[c.key]))].map(escapeCsv).join(';'));
     }
   }
   return `\uFEFF${lines.join('\r\n')}\r\n`;
