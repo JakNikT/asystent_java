@@ -246,6 +246,7 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
     // Funkcja pomocnicza do grupowania rezerwacji po kliencie
     const groupByClient = (resList: ReservationData[]): ClientWithReservation[] => {
       const grouped = new Map<string, ClientWithReservation>();
+      const seenNotes = new Map<string, Set<string>>();
 
       resList.forEach(res => {
         const key = `${res.klient.trim()}_${res.od}_${res.do}`;
@@ -269,8 +270,14 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
         client.total += parseFloat(res.cena_po_rabacie ?? res.cena ?? '0') || 0;
         client.paid += parseFloat(res.zaplacono ?? '0') || 0;
         const note = res.uwagi_umowy?.trim();
-        if (note && !client.uwagi.split('\n').includes(note)) {
-          client.uwagi = client.uwagi ? `${client.uwagi}\n${note}` : note;
+        if (note) {
+          // Uwagi umowy są wielolinijkowe i powtarzają się na każdej pozycji - porównujemy całe uwagi, nie linie
+          const seen = seenNotes.get(key) ?? new Set<string>();
+          if (!seen.has(note)) {
+            seen.add(note);
+            client.uwagi = client.uwagi ? `${client.uwagi}\n${note}` : note;
+          }
+          seenNotes.set(key, seen);
         }
 
         // Ignoruj pozycje PROMOTOR i inne nietypowe
