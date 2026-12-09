@@ -117,6 +117,12 @@ export interface TravelAgencyResult {
   matches: TravelAgencyMatch[];
 }
 
+/** Wynik porównania jednego pliku z listą uczestników. */
+export interface TravelAgencyFileResult {
+  fileName: string;
+  result: TravelAgencyResult;
+}
+
 /**
  * Dopasowanie: zbiór słów imienia i nazwiska jest taki sam (kolejność bez znaczenia - FireSnow
  * trzyma "Nazwisko Imię", lista biura "Imię Nazwisko") albo jeden zbiór zawiera drugi
