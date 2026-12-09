@@ -4,6 +4,8 @@ import { createLogger } from '../utils/logger';
 import { DatePickerButton } from './DatePickerButton';
 import { loadAppState, saveAppState } from '../utils/localStorage';
 import { AuthService } from '../services/authService';
+import { printHtml } from '../utils/printHtml';
+import { buildHandoutPrintHtml } from '../utils/handoutPrint';
 
 // src/components/EquipmentHandoutView.tsx: Logger dla EquipmentHandoutView
 const logger = createLogger('EquipmentHandoutView');
@@ -893,12 +895,36 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
               <h2 className="text-xl lg:text-2xl font-bold text-white">
                 📅 {formatDate(selectedDate)}
               </h2>
-              <button
-                onClick={handleBackToDatePicker}
-                className="px-4 py-2 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
-              >
-                Zmień datę
-              </button>
+              <div className="flex items-center gap-2">
+                {clientsForDate.active.length > 0 && (
+                  <button
+                    onClick={() =>
+                      printHtml(
+                        buildHandoutPrintHtml(
+                          formatDate(selectedDate),
+                          clientsForDate.active.map(c => ({
+                            klient: c.klient,
+                            period: `${formatDate(c.od)} → ${formatDate(c.do)}`,
+                            items: c.equipment.map(e => ({ sprzet: e.equipment, kod: e.kod }))
+                          })),
+                          new Date()
+                        )
+                      )
+                    }
+                    disabled={isLoadingReservations}
+                    title="Wydrukuj sprzęt do wydania (rezerwacje jeszcze niewydane) w wybranym dniu"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg border border-white/10 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
+                  >
+                    🖨️ Drukuj
+                  </button>
+                )}
+                <button
+                  onClick={handleBackToDatePicker}
+                  className="px-4 py-2 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
+                >
+                  Zmień datę
+                </button>
+              </div>
             </div>
             <p className="text-white/70 text-sm">
               Klienci z rezerwacjami: <strong className="text-white">{totalClients}</strong>
