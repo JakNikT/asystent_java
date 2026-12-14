@@ -6,13 +6,16 @@ interface LayoutProps {
   navigation?: React.ReactNode;
   header?: React.ReactNode;
   className?: string;
+  /** Odsunięcie przyklejonej nawigacji od góry (px), np. pod czerwonym paskiem alertu */
+  stickyTop?: number;
 }
 
 export const Layout: React.FC<LayoutProps> = ({
   children,
   navigation,
   header,
-  className
+  className,
+  stickyTop = 0
 }) => {
   return (
     <div
@@ -27,7 +30,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Navigation Area (Sticky on top or just regular top bar) */}
         {navigation && (
-          <div className="sticky top-0 z-40 w-full">
+          <div className="sticky top-0 z-40 w-full" style={{ top: stickyTop }}>
             {navigation}
           </div>
         )}

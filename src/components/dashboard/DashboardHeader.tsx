@@ -2,10 +2,6 @@
 
 import React, { Suspense, lazy, useState } from 'react';
 import EquipmentFilters from './EquipmentFilters';
-// Lazy: modal ciągnie react-calendar-timeline + moment - nie ładujemy ich w głównym bundlu
-const ConflictCheckerModal = lazy(() =>
-  import('../ConflictCheckerModal').then(m => ({ default: m.ConflictCheckerModal }))
-);
 const TravelAgencyCheckerModal = lazy(() =>
   import('../TravelAgencyCheckerModal').then(m => ({ default: m.TravelAgencyCheckerModal }))
 );
@@ -19,6 +15,8 @@ interface DashboardHeaderProps {
   onQuickFilter?: (type: string, category: string) => void;
   onShowAllEquipment?: () => void;
   isEmployeeMode: boolean;
+  /** Otwiera okno sprawdzania konfliktów (okno renderuje Dashboard, bo otwiera je też czerwony pasek) */
+  onOpenConflicts: () => void;
 }
 
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({ 
@@ -28,9 +26,9 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   appMode = 'search',
   onQuickFilter,
   onShowAllEquipment,
-  isEmployeeMode
+  isEmployeeMode,
+  onOpenConflicts
 }) => {
-  const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
   const [isTravelAgencyModalOpen, setIsTravelAgencyModalOpen] = useState(false);
   
   return (
@@ -42,7 +40,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           alt="Narty Poznań Logo" 
           className={`w-[180px] h-[180px] lg:w-[220px] lg:h-[220px] rounded-full object-cover shadow-2xl shadow-black/50 border-4 border-white/10 ${isEmployeeMode ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
           style={{ clipPath: 'circle(50%)' }}
-          onClick={isEmployeeMode ? () => setIsConflictModalOpen(true) : undefined}
+          onClick={isEmployeeMode ? onOpenConflicts : undefined}
           title={isEmployeeMode ? 'Kliknij aby sprawdzić konflikty w kalendarzu sprzętu' : undefined}
         />
       </div>
@@ -63,16 +61,6 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <TravelAgencyCheckerModal
             isOpen={isTravelAgencyModalOpen}
             onClose={() => setIsTravelAgencyModalOpen(false)}
-          />
-        </Suspense>
-      )}
-      
-      {/* Modal sprawdzania konfliktów (tylko dla pracownika - zawiera dane klientów) */}
-      {isEmployeeMode && isConflictModalOpen && (
-        <Suspense fallback={null}>
-          <ConflictCheckerModal
-            isOpen={isConflictModalOpen}
-            onClose={() => setIsConflictModalOpen(false)}
           />
         </Suspense>
       )}
