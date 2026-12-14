@@ -413,21 +413,18 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
   const isSkiReserved = (s: SkiData): boolean =>
     !!s.KOD && availabilityStatuses.get(s.KOD)?.color === 'red';
 
-  // Grupa w pełni zajęta: wszystkie numerki czerwone
-  const isGroupFullyReserved = (ski: SkiData): boolean => {
+  // Numerki grupy widoczne w danej sekcji: przy ukrywaniu sekcja główna pokazuje tylko niezarezerwowane,
+  // sekcja "Zajęty sprzęt" (busy) tylko zarezerwowane
+  const getVisibleGroupSkis = (ski: SkiData, busy: boolean): SkiData[] => {
     const group = skisByModel.get(getModelGroupKey(ski)) ?? [];
-    return group.length > 0 && group.every(isSkiReserved);
+    return hideReserved ? group.filter(s => isSkiReserved(s) === busy) : group;
   };
 
   // Funkcja generowania kwadracików dla grupowanych nart (NOWY SYSTEM 3-KOLOROWY)
   // src/components/BrowseSkisComponent.tsx: Znajduje narty tego samego modelu, typu i kategorii
-  const generateAvailabilitySquares = (ski: SkiData): React.ReactElement => {
-    // Znajdź wszystkie narty tego samego modelu, długości, typu i kategorii
-    const allModelSkis = skisByModel.get(getModelGroupKey(ski)) ?? [];
-    // W pełni zajęty sprzęt pokazujemy w całości (sekcja "Zajęty sprzęt")
-    const sameModelSkis = hideReserved && !isGroupFullyReserved(ski)
-      ? allModelSkis.filter(s => !isSkiReserved(s))
-      : allModelSkis;
+  const generateAvailabilitySquares = (ski: SkiData, busy: boolean = false): React.ReactElement => {
+    // Narty tego samego modelu, długości, typu i kategorii (w sekcji zajętych tylko zarezerwowane)
+    const sameModelSkis = getVisibleGroupSkis(ski, busy);
 
     const squares = sameModelSkis.map((s, index) => {
       const availabilityInfo = s.KOD ? availabilityStatuses.get(s.KOD) : null;
@@ -892,17 +889,21 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
   const filteredSkis = filterSkis(allSkis, currentSearchState.searchTerm, activeFilter, currentSearchState.searchFlex, currentSearchState.searchDlugosc);
   const groupedSkis = groupSkisByModel(filteredSkis); // Grupowanie po modelu
   const sortedByConfig = sortSkis(groupedSkis, sortConfig);
-  // Przy ukrywaniu zarezerwowanych: w pełni zajęte grupy na koniec (kolejność stabilna)
-  const sortedSkis = hideReserved
+  // Przy ukrywaniu zarezerwowanych: najpierw pozycje z wolnymi numerkami (tylko wolne),
+  // potem sekcja "Zajęty sprzęt": pozycje z zarezerwowanymi numerkami (tylko zarezerwowane).
+  // Pozycja częściowo zajęta występuje w obu sekcjach.
+  const sortedSkis = sortedByConfig;
+  const displayEntries: { ski: SkiData; busy: boolean }[] = hideReserved
     ? [
-      ...sortedByConfig.filter(s => !isGroupFullyReserved(s)),
-      ...sortedByConfig.filter(s => isGroupFullyReserved(s))
+      ...sortedByConfig.filter(s => getVisibleGroupSkis(s, false).length > 0).map(s => ({ ski: s, busy: false })),
+      ...sortedByConfig.filter(s => getVisibleGroupSkis(s, true).length > 0).map(s => ({ ski: s, busy: true }))
     ]
-    : sortedByConfig;
-  const totalPages = Math.ceil(sortedSkis.length / itemsPerPage);
+    : sortedByConfig.map(s => ({ ski: s, busy: false }));
+  const totalPages = Math.ceil(displayEntries.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
-  const currentSkis = sortedSkis.slice(startIndex, endIndex);
+  const currentEntries = displayEntries.slice(startIndex, endIndex);
+  const currentSkis = currentEntries.map(e => e.ski);
 
   // Sprawdź czy w tabeli są buty dorosłe (dla wyświetlania kolumny Flex)
   const hasAdultBoots = currentSkis.some(ski => ski.TYP_SPRZETU === 'BUTY' && ski.KATEGORIA === 'DOROSLE');
@@ -911,7 +912,7 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
     + (!shouldHideColumns && !shouldHideJuniorSkiColumns ? 2 : 0)
     + (showAvailabilityColumn ? 1 : 0)
     + (SHOW_ACTION_COLUMN && isEmployeeMode ? 1 : 0);
-  const firstBusyIndex = hideReserved ? currentSkis.findIndex(isGroupFullyReserved) : -1;
+  const firstBusyIndex = currentEntries.findIndex(e => e.busy);
 
   // Funkcja renderowania ikony sortowania
   const renderSortIcon = (field: SortField) => {
@@ -1376,8 +1377,8 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
                         </tr>
                       </thead>
                       <tbody className="bg-white/5 divide-y divide-white/10">
-                        {currentSkis.map((ski, skiIndex) => (
-                          <React.Fragment key={ski.ID}>
+                        {currentEntries.map(({ ski, busy }, skiIndex) => (
+                          <React.Fragment key={`${ski.ID}-${busy}`}>
                           {skiIndex === firstBusyIndex && (
                             <tr className="bg-red-900/40">
                               <td colSpan={tableColSpan} className="px-4 py-2 text-sm font-bold text-white uppercase tracking-wider">
@@ -1394,7 +1395,7 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
                               {/* Widoki VIP/TOP: dostępność pod pozycją, wyśrodkowana z modelem; w-0 min-w-full = zawijanie w szerokości komórki */}
                               {isAvailabilityUnderRow && (
                                 <div className="mt-2 w-0 min-w-full [&>div]:justify-center">
-                                  {generateAvailabilitySquares(ski)}
+                                  {generateAvailabilitySquares(ski, busy)}
                                 </div>
                               )}
                             </td>
@@ -1437,7 +1438,7 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
                             )}
                             {showAvailabilityColumn && (
                               <td className="px-4 py-4 whitespace-nowrap text-sm">
-                                {generateAvailabilitySquares(ski)}
+                                {generateAvailabilitySquares(ski, busy)}
                               </td>
                             )}
                             {SHOW_ACTION_COLUMN && isEmployeeMode && (
@@ -1481,8 +1482,8 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
                         <div>
                           <p className="text-sm text-white/90">
                             Pokazuję <span className="font-bold">{startIndex + 1}</span> do{' '}
-                            <span className="font-bold">{Math.min(endIndex, sortedSkis.length)}</span> z{' '}
-                            <span className="font-bold">{sortedSkis.length}</span> wyników
+                            <span className="font-bold">{Math.min(endIndex, displayEntries.length)}</span> z{' '}
+                            <span className="font-bold">{displayEntries.length}</span> wyników
                           </p>
                         </div>
                         <div>
@@ -1601,8 +1602,8 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
 
                 {/* Karty - widoczne tylko na mobile */}
                 <div className="block lg:hidden space-y-3">
-                  {currentSkis.map((ski, skiIndex) => (
-                    <React.Fragment key={ski.ID}>
+                  {currentEntries.map(({ ski, busy }, skiIndex) => (
+                    <React.Fragment key={`${ski.ID}-${busy}`}>
                     {skiIndex === firstBusyIndex && (
                       <div className="px-4 py-2 rounded-xl bg-red-900/40 text-white text-sm font-bold uppercase tracking-wider">
                         🔴 Zajęty sprzęt
@@ -1708,13 +1709,10 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
                         </div>
                         <div className="bg-black/30 rounded-lg p-3">
                           {/* Widok zwinięty: tylko kwadraty */}
-                          {!expandedCards.has(ski.ID) && generateAvailabilitySquares(ski)}
+                          {!expandedCards.has(ski.ID) && generateAvailabilitySquares(ski, busy)}
                           {/* Widok rozwinięty: kwadraty z kodami w 3 kolumnach */}
                           {expandedCards.has(ski.ID) && (() => {
-                            const allModelSkis = skisByModel.get(getModelGroupKey(ski)) ?? [];
-                            const sameModelSkis = hideReserved && !isGroupFullyReserved(ski)
-                              ? allModelSkis.filter(s => !isSkiReserved(s))
-                              : allModelSkis;
+                            const sameModelSkis = getVisibleGroupSkis(ski, busy);
                             return (
                               <div className="grid grid-cols-3 gap-2">
                                 {sameModelSkis.map((s, index) => {
