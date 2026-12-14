@@ -76,3 +76,6 @@ FireSnowBridge/lib/*.tmp/
 .gemini/
 # Konfiguracja bridge'a jest lokalna dla maszyny (szablon: FireSnowBridge/config.properties.example)
 FireSnowBridge/config.properties
+
+# Dane robocze serwera (np. lista znanych konfliktów) - lokalne dla maszyny
+data/

@@ -10,6 +10,7 @@ import skisRouter from './skis.js';
 import historyRouter from './history.js';
 import fireSnowRouter from './firesnow.js';
 import authRouter from './auth.js';
+import conflictsRouter from './conflicts.js';
 import { fireSnowController } from '../controllers/fireSnowController.js';
 import { optionalEmployeeAuth } from '../middleware/authMiddleware.js';
 import type { AppRequest, AppResponse } from '../types/express.types.js';
@@ -23,6 +24,7 @@ router.use('/wypozyczenia', rentalsRouter);
 router.use('/skis', skisRouter);
 router.use('/historia', historyRouter);
 router.use('/firesnow', fireSnowRouter);
+router.use('/konflikty', conflictsRouter);
 
 router.get('/dostepnosc/okres', optionalEmployeeAuth, fireSnowController.getAvailability);
 

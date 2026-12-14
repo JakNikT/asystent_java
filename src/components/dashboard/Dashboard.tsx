@@ -3,7 +3,11 @@
  * Po refaktoryzacji - używa hooka useDashboardState i mniejszych komponentów
  */
 
-import React, { Suspense, lazy, useMemo } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
+// Lazy: okno konfliktów ciągnie react-calendar-timeline + moment - nie ładujemy ich w głównym bundlu
+const ConflictCheckerModal = lazy(() =>
+  import('../ConflictCheckerModal').then(m => ({ default: m.ConflictCheckerModal }))
+);
 // src/components/dashboard/Dashboard.tsx: Lazy loading dla dużych komponentów w celu optymalizacji rozmiaru chunków
 // Konwertujemy named exports na default exports dla React.lazy
 const BrowseSkisComponent = lazy(() => 
@@ -23,6 +27,8 @@ import PasswordModal from '../PasswordModal';
 import { Layout } from '../layout/Layout';
 import { useDashboardState } from './useDashboardState';
 import type { SearchCriteria } from '../../types/ski.types';
+import { ConflictAlertBar, CONFLICT_ALERT_BAR_HEIGHT } from '../ConflictAlertBar';
+import { useConflictMonitor } from '../../hooks/useConflictMonitor';
 
 const Dashboard: React.FC = () => {
   // src/components/dashboard/Dashboard.tsx: Użycie hooka zarządzania stanem
@@ -84,8 +90,24 @@ const Dashboard: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- parseDate jest czystą funkcją parsującą string
   }), [formData.height.value, formData.weight.value, formData.level, formData.gender, formData.dateFrom, formData.dateTo]);
 
+  // Monitor konfliktów w tle (tylko pracownik): czerwony pasek na górze, gdy pojawi się nowy konflikt.
+  // Gdy okno konfliktów jest otwarte, nowe konflikty widać w nim, więc pasek jest ukryty.
+  const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
+  const conflictMonitor = useConflictMonitor(isEmployeeMode);
+  const showAlertBar = isEmployeeMode && !isConflictModalOpen && conflictMonitor.newConflicts.length > 0;
+  // Widoki pełnoekranowe zaczynają się pod paskiem, żeby ich nagłówki nie były zasłonięte
+  const overlayStyle = showAlertBar ? { top: CONFLICT_ALERT_BAR_HEIGHT } : undefined;
+
   return (
+    <>
+    {showAlertBar && (
+      <>
+        <ConflictAlertBar newConflicts={conflictMonitor.newConflicts} onOpen={() => setIsConflictModalOpen(true)} />
+        <div style={{ height: CONFLICT_ALERT_BAR_HEIGHT }} aria-hidden="true" />
+      </>
+    )}
     <Layout
+      stickyTop={showAlertBar ? CONFLICT_ALERT_BAR_HEIGHT : 0}
       navigation={
         /* Tabs Navigation - System kart osób i przycisk logowania pracownika */
         appMode !== 'history' && appMode !== 'reservations' ? (
@@ -110,6 +132,7 @@ const Dashboard: React.FC = () => {
           onQuickFilter={handleQuickFilterInSearch}
           onShowAllEquipment={handleShowAllEquipment}
           isEmployeeMode={isEmployeeMode}
+          onOpenConflicts={() => setIsConflictModalOpen(true)}
         >
           <DashboardForm
             formData={formData}
@@ -142,7 +165,7 @@ const Dashboard: React.FC = () => {
       
       {/* Renderowanie komponentu przeglądania */}
       {appMode === 'browse' && (
-        <div className="fixed inset-0 bg-background z-50 overflow-auto">
+        <div className="fixed inset-0 bg-background z-50 overflow-auto" style={overlayStyle}>
           <Suspense fallback={
             <div className="flex items-center justify-center h-full">
               <span className="text-white text-xl font-black font-['Inter'] italic">
@@ -180,7 +203,7 @@ const Dashboard: React.FC = () => {
 
       {/* Renderowanie widoku rezerwacji */}
       {appMode === 'reservations' && (
-        <div className="fixed inset-0 bg-background z-50 overflow-auto">
+        <div className="fixed inset-0 bg-background z-50 overflow-auto" style={overlayStyle}>
           <Suspense fallback={
             <div className="flex items-center justify-center h-full">
               <span className="text-white text-xl font-black font-['Inter'] italic">
@@ -197,7 +220,7 @@ const Dashboard: React.FC = () => {
 
       {/* Renderowanie widoku historii */}
       {appMode === 'history' && (
-        <div className="fixed inset-0 bg-background z-50 overflow-auto">
+        <div className="fixed inset-0 bg-background z-50 overflow-auto" style={overlayStyle}>
           <Suspense fallback={
             <div className="flex items-center justify-center h-full">
               <span className="text-white text-xl font-black font-['Inter'] italic">
@@ -223,7 +246,19 @@ const Dashboard: React.FC = () => {
           errorMessage={passwordError}
         />
       )}
+      {/* Okno sprawdzania konfliktów (tylko pracownik - zawiera dane klientów); otwiera je logo i czerwony pasek */}
+      {isEmployeeMode && isConflictModalOpen && (
+        <Suspense fallback={null}>
+          <ConflictCheckerModal
+            isOpen={isConflictModalOpen}
+            onClose={() => setIsConflictModalOpen(false)}
+            newConflictKeys={conflictMonitor.newConflictKeys}
+            onSaveNewConflicts={conflictMonitor.acknowledge}
+          />
+        </Suspense>
+      )}
     </Layout>
+    </>
   );
 };
 

@@ -1,7 +1,7 @@
 // src/components/ConflictCheckerModal.tsx: Modal do sprawdzania konfliktów w kalendarzu sprzętu
 // Otwierany po kliknięciu logo, pozwala wybrać okres i sprawdzić konflikty
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { Button } from './ui/Button';
 import { EquipmentTimeline } from './EquipmentTimeline';
@@ -10,7 +10,8 @@ import { detectConflicts } from '../utils/conflictDetector';
 import type { ConflictAnalysisResult } from '../types/conflict.types';
 import { DatePickerButton } from './DatePickerButton';
 import { SERVICE_BUFFER_DAYS } from '../utils/availability';
-import { dateToISO } from '../utils/dateParts';
+import { defaultConflictPeriod, conflictKey } from '../utils/conflictBaseline';
+import { toastService } from '../hooks/useToast';
 import { createLogger } from '../utils/logger';
 import { buildConflictPrintHtml } from '../utils/conflictPrint';
 import { printHtml } from '../utils/printHtml';
@@ -20,29 +21,27 @@ const logger = createLogger('ConflictCheckerModal');
 interface ConflictCheckerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Klucze nowych (niezapisanych) konfliktów z monitora w tle */
+  newConflictKeys: ReadonlySet<string>;
+  /** Zapisuje wszystkie aktualne konflikty jako znane */
+  onSaveNewConflicts: () => Promise<void>;
 }
 
 export const ConflictCheckerModal: React.FC<ConflictCheckerModalProps> = ({
   isOpen,
-  onClose
+  onClose,
+  newConflictKeys,
+  onSaveNewConflicts
 }) => {
-  // Stan formularza
-  const [dateFrom, setDateFrom] = useState<string>(() => {
-    // Domyślnie: dzisiaj (lokalny dzień kalendarzowy, nie UTC)
-    return dateToISO(new Date());
-  });
-  
-  const [dateTo, setDateTo] = useState<string>(() => {
-    // Domyślnie: za 30 dni
-    const future = new Date();
-    future.setDate(future.getDate() + 30);
-    return dateToISO(future);
-  });
+  // Stan formularza - domyślnie wszystkie aktualne konflikty (od dziś na rok do przodu)
+  const [dateFrom, setDateFrom] = useState<string>(() => defaultConflictPeriod().from);
+  const [dateTo, setDateTo] = useState<string>(() => defaultConflictPeriod().to);
   
   // Stan analizy
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<ConflictAnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isSavingNew, setIsSavingNew] = useState(false);
   
   // src/components/ConflictCheckerModal.tsx: Stan aktywnej zakładki (timeline lub lista)
   const [activeView, setActiveView] = useState<'timeline' | 'list'>('timeline');
@@ -97,6 +96,25 @@ export const ConflictCheckerModal: React.FC<ConflictCheckerModalProps> = ({
   const handleReset = () => {
     setAnalysisResult(null);
     setError(null);
+  };
+
+  // Okno otwiera się od razu z aktualnymi konfliktami (domyślny okres), bez klikania "Sprawdź konflikty"
+  useEffect(() => {
+    void handleCheckConflicts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jednorazowo przy otwarciu okna
+  }, []);
+
+  const handleSaveNew = async () => {
+    setIsSavingNew(true);
+    try {
+      await onSaveNewConflicts();
+      toastService.showSuccess('Zapisano nowe konflikty');
+    } catch (err) {
+      logger.error('ConflictCheckerModal: Błąd zapisu nowych konfliktów:', err);
+      toastService.showError(err instanceof Error ? err.message : 'Nie udało się zapisać nowych konfliktów');
+    } finally {
+      setIsSavingNew(false);
+    }
   };
   
   return (
@@ -172,6 +190,19 @@ export const ConflictCheckerModal: React.FC<ConflictCheckerModalProps> = ({
         {error && (
           <div className="p-4 bg-red-500/20 backdrop-blur-sm border border-red-400/30 rounded-[20px] text-red-300 text-sm shadow-lg shadow-black/20">
             {error}
+          </div>
+        )}
+
+        {/* Nowe konflikty (jeszcze niezapisane jako znane) */}
+        {newConflictKeys.size > 0 && (
+          <div className="p-4 bg-red-600/30 border border-red-500 rounded-[20px] text-red-100 text-sm font-medium flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <span>
+              🚨 Nowe konflikty: <strong>{newConflictKeys.size}</strong> - czerwony pasek znika po poprawieniu ich w FireSnow
+              albo po zapisaniu nowych konfliktów.
+            </span>
+            <Button onClick={handleSaveNew} disabled={isSavingNew} className="shrink-0">
+              {isSavingNew ? 'Zapisywanie...' : 'Zapisz nowe konflikty'}
+            </Button>
           </div>
         )}
         
@@ -254,6 +285,9 @@ export const ConflictCheckerModal: React.FC<ConflictCheckerModalProps> = ({
                             >
                               <div className="text-sm text-red-300 mb-1">
                                 Konflikt #{idx + 1} - Przerwa: {conflict.przerwaDni} dzień{conflict.przerwaDni !== 1 ? 'i' : ''}
+                                {newConflictKeys.has(conflictKey(info.kod, conflict)) && (
+                                  <span className="ml-2 px-2 py-0.5 rounded bg-red-600 text-white text-xs font-bold uppercase">Nowy</span>
+                                )}
                               </div>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                                 <div>

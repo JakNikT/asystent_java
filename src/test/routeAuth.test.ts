@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type * as BaselineService from '../server/services/conflictBaselineService';
 
 vi.mock('../server/config/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -30,6 +31,17 @@ vi.mock('../server/services/historyService', () => ({
 vi.mock('../server/services/rentalService', () => ({
   rentalService: { getActive: vi.fn(async () => []), getPast: vi.fn(async () => []) }
 }));
+
+vi.mock('../server/services/conflictBaselineService', async importOriginal => {
+  const actual = await importOriginal<typeof BaselineService>();
+  return {
+    ...actual,
+    conflictBaselineStore: {
+      read: vi.fn(async () => null),
+      write: vi.fn(async (keys: string[]) => ({ keys, savedAt: '2026-12-14T10:00:00.000Z' }))
+    }
+  };
+});
 
 import app from '../server/app';
 import { createSessionToken } from '../server/utils/authUtils';
@@ -79,6 +91,30 @@ describe('trasy z danymi klientów wymagają tokenu pracownika', () => {
   it('token z błędnym podpisem jest odrzucany', async () => {
     const res = await call('/api/wypozyczenia/aktualne', { headers: { Authorization: 'Bearer abc.def' } });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('/api/konflikty/baseline', () => {
+  const json = { 'Content-Type': 'application/json' };
+
+  it('wymaga tokenu pracownika (GET i PUT → 401)', async () => {
+    expect((await call('/api/konflikty/baseline')).status).toBe(401);
+    expect((await call('/api/konflikty/baseline', { method: 'PUT', headers: json, body: '{"keys":[]}' })).status).toBe(401);
+  });
+
+  it('z tokenem: GET zwraca zapisaną listę, PUT zapisuje poprawną listę', async () => {
+    const get = await call('/api/konflikty/baseline', { headers: bearer() });
+    expect(get.status).toBe(200);
+    expect(await get.json()).toEqual({ keys: null, savedAt: null });
+
+    const put = await call('/api/konflikty/baseline', { method: 'PUT', headers: { ...json, ...bearer() }, body: '{"keys":["a","b"]}' });
+    expect(put.status).toBe(200);
+    expect((await put.json()).keys).toEqual(['a', 'b']);
+  });
+
+  it('PUT z niepoprawnymi kluczami → 400', async () => {
+    const put = await call('/api/konflikty/baseline', { method: 'PUT', headers: { ...json, ...bearer() }, body: '{"keys":"nie-tablica"}' });
+    expect(put.status).toBe(400);
   });
 });
 
