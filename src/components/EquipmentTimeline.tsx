@@ -1,7 +1,7 @@
 // src/components/EquipmentTimeline.tsx: Komponent wizualizacji timeline dla konfliktów sprzętu
 // Używa react-calendar-timeline do wyświetlania rezerwacji i wypożyczeń w formie Gantt chart
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Timeline, { TimelineMarkers, TodayMarker, CustomMarker } from 'react-calendar-timeline';
 import 'react-calendar-timeline/dist/style.css';
 import type { ConflictInfo } from '../types/conflict.types';
@@ -83,6 +83,37 @@ function prepareTimelineData(
   return { items, groups };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SIDEBAR_WIDTH_PX = 200;
+// Nazwy klientów są wielkimi literami (~9 px/znak przy 12-13 px czcionki) + margines paska
+const CHAR_PX = 9;
+const ITEM_PADDING_PX = 24;
+const MIN_PX_PER_DAY = 16;
+const MAX_PX_PER_DAY = 48;
+const MIN_VISIBLE_DAYS = 14;
+
+/** Najmniejsza skala (px na dzień), przy której nazwa klienta mieści się w pasku; ograniczona do rozsądnego zakresu */
+function requiredPxPerDay(items: TimelineItem[]): number {
+  let needed = MIN_PX_PER_DAY;
+  for (const item of items) {
+    const days = Math.max(1, (item.end_time - item.start_time) / DAY_MS);
+    needed = Math.max(needed, (item.title.length * CHAR_PX + ITEM_PADDING_PX) / days);
+  }
+  return Math.min(needed, MAX_PX_PER_DAY);
+}
+
+/** Początek najwcześniejszej rezerwacji uczestniczącej w jakimkolwiek konflikcie */
+function firstConflictStartOf(conflictInfo: ConflictInfo[]): number | null {
+  let first: number | null = null;
+  for (const info of conflictInfo) {
+    for (const conflict of info.konflikty) {
+      const start = Math.min(conflict.rezerwacja1.od.getTime(), conflict.rezerwacja2.od.getTime());
+      if (first === null || start < first) first = start;
+    }
+  }
+  return first;
+}
+
 export const EquipmentTimeline: React.FC<EquipmentTimelineProps> = ({
   conflictInfo,
   dateFrom,
@@ -105,6 +136,49 @@ export const EquipmentTimeline: React.FC<EquipmentTimelineProps> = ({
     end.setDate(end.getDate() + 1); // 1 dzień później
     return end.getTime(); // Konwersja na timestamp
   }, [dateTo]);
+
+  // Skala czytelności: tyle pikseli na dzień, żeby najdłuższa nazwa klienta mieściła się w swoim pasku
+  const pxPerDay = useMemo(() => requiredPxPerDay(items), [items]);
+  // Szerokość obszaru wykresu - na jej podstawie liczymy, ile dni widać naraz
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [viewportPx, setViewportPx] = useState(1100);
+  useLayoutEffect(() => {
+    if (containerRef.current) setViewportPx(containerRef.current.clientWidth);
+  }, [conflictInfo]);
+
+  const visibleMs = Math.max(MIN_VISIBLE_DAYS * DAY_MS, ((viewportPx - SIDEBAR_WIDTH_PX) / pxPerDay) * DAY_MS);
+  const firstConflictStart = useMemo(() => firstConflictStartOf(conflictInfo), [conflictInfo]);
+
+  // Widoczny wycinek osi czasu: zaczyna się przy pierwszym konflikcie, szerokość dobrana do czytelności; resztę oglądamy przesuwając
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const total = timelineEnd - timelineStart;
+    const span = Math.min(visibleMs, total);
+    const start = Math.min(Math.max((firstConflictStart ?? timelineStart) - 2 * DAY_MS, timelineStart), timelineEnd - span);
+    setRange({ start, end: start + span });
+  }, [timelineStart, timelineEnd, visibleMs, firstConflictStart]);
+
+  /** Utrzymuje okno w granicach okresu analizy (przesuwa je, nie skracając) */
+  const clampRange = useCallback((start: number, end: number) => {
+    const span = Math.min(end - start, timelineEnd - timelineStart);
+    const clampedStart = Math.min(Math.max(start, timelineStart), timelineEnd - span);
+    return { start: clampedStart, end: clampedStart + span };
+  }, [timelineStart, timelineEnd]);
+
+  const handleTimeChange = useCallback(
+    (start: number, end: number, updateScrollCanvas: (start: number, end: number) => void) => {
+      const next = clampRange(start, end);
+      setRange(next);
+      updateScrollCanvas(next.start, next.end);
+    },
+    [clampRange]
+  );
+
+  const shiftRange = (direction: -1 | 1) => {
+    if (!range) return;
+    const step = ((range.end - range.start) / 2) * direction;
+    setRange(clampRange(range.start + step, range.end + step));
+  };
   
   // src/components/EquipmentTimeline.tsx: Oblicz dynamiczną wysokość na podstawie liczby stackowanych itemów
   const timelineHeight = useMemo(() => {
@@ -171,12 +245,36 @@ export const EquipmentTimeline: React.FC<EquipmentTimelineProps> = ({
         </div>
       </div>
       
-      <div className="timeline-container" style={{ minHeight: timelineHeight, height: 'auto' }}>
+      <div className="mb-2 flex items-center gap-2 text-sm">
+        <button
+          onClick={() => shiftRange(-1)}
+          className="px-3 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors"
+          title="Przesuń widok wcześniej"
+        >
+          ◀ Wcześniej
+        </button>
+        <button
+          onClick={() => shiftRange(1)}
+          className="px-3 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors"
+          title="Przesuń widok później"
+        >
+          Później ▶
+        </button>
+        {range && (
+          <span className="text-white/70">
+            {new Date(range.start).toLocaleDateString('pl-PL')} – {new Date(range.end).toLocaleDateString('pl-PL')}
+          </span>
+        )}
+      </div>
+
+      <div ref={containerRef} className="timeline-container" style={{ minHeight: timelineHeight, height: 'auto' }}>
+        {range && (
         <Timeline
           groups={groups}
           items={items}
-          defaultTimeStart={timelineStart}
-          defaultTimeEnd={timelineEnd}
+          visibleTimeStart={range.start}
+          visibleTimeEnd={range.end}
+          onTimeChange={handleTimeChange}
           minZoom={24 * 60 * 60 * 1000} // 1 dzień
           maxZoom={365 * 24 * 60 * 60 * 1000} // 1 rok
           lineHeight={60}
@@ -185,7 +283,7 @@ export const EquipmentTimeline: React.FC<EquipmentTimelineProps> = ({
           canResize={false}
           canChangeGroup={false}
           stackItems={true}
-          sidebarWidth={200} // src/components/EquipmentTimeline.tsx: Poszerzenie sidebar do 200px dla lepszej czytelności
+          sidebarWidth={SIDEBAR_WIDTH_PX} // src/components/EquipmentTimeline.tsx: Poszerzenie sidebar do 200px dla lepszej czytelności
         >
           <TimelineMarkers>
             <TodayMarker />
@@ -215,6 +313,7 @@ export const EquipmentTimeline: React.FC<EquipmentTimelineProps> = ({
             </CustomMarker>
           </TimelineMarkers>
         </Timeline>
+        )}
       </div>
       
       <style>{`
