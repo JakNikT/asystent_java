@@ -28,9 +28,9 @@ describe('conflictKey', () => {
     expect(key).toMatch(/^[0-9a-f]{14}$/);
   });
 
-  it('zmiana klienta, terminu albo sprzętu daje inny klucz', () => {
+  it('zmiana terminu albo sprzętu daje inny klucz, a nazwisko klienta nie wpływa na klucz', () => {
     const base = conflictKey('N1', conflictOf('Kowalski Jan', 'Nowak Anna'));
-    expect(conflictKey('N1', conflictOf('Kowalski Jan', 'Wiśniewski Piotr'))).not.toBe(base);
+    expect(conflictKey('N1', conflictOf('Kowalski Jan', 'Wiśniewski Piotr'))).toBe(base);
     expect(conflictKey('N1', conflictOf('Kowalski Jan', 'Nowak Anna', '2026-12-13'))).not.toBe(base);
     expect(conflictKey('N2', conflictOf('Kowalski Jan', 'Nowak Anna'))).not.toBe(base);
   });
@@ -65,6 +65,15 @@ describe('findNewConflicts', () => {
 
     const stillBad = [data[0]!, res('N1', 'Nowak Anna', '2026-12-12', '2026-12-20')];
     expect(findNewConflicts(analyze(stillBad), known)).toHaveLength(1);
+  });
+
+  it('konto wylogowane (API bez nazwisk) daje te same klucze co pracownik - pasek porównuje się z tą samą listą', () => {
+    const named = analyze(data);
+    const anonymous = analyze(data.map(r => ({ ...r, klient: '' })));
+    expect(listConflicts(anonymous).map(c => c.key)).toEqual(listConflicts(named).map(c => c.key));
+
+    const known = new Set(listConflicts(named).map(c => c.key));
+    expect(findNewConflicts(anonymous, known)).toHaveLength(0);
   });
 });
 

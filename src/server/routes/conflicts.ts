@@ -8,10 +8,11 @@ import { requireEmployeeAuth } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-// Konflikty dotyczą danych klientów - tylko pracownik
-router.use(requireEmployeeAuth);
-
+// Odczyt jest publiczny: konto wylogowane też pokazuje czerwony pasek o nowym konflikcie (przypomnienie o zalogowaniu).
+// Lista zawiera wyłącznie skróty (sprzęt + terminy), bez nazwisk i innych danych klientów.
 router.get('/baseline', conflictController.getBaseline);
-router.put('/baseline', conflictController.saveBaseline);
+
+// Zapis (zatwierdzenie nowych konfliktów) - tylko pracownik
+router.put('/baseline', requireEmployeeAuth, conflictController.saveBaseline);
 
 export default router;

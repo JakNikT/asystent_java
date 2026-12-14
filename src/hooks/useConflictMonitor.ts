@@ -1,8 +1,9 @@
 /**
- * src/hooks/useConflictMonitor.ts: Monitor konfliktów w kalendarzu sprzętu działający w tle (tylko pracownik)
+ * src/hooks/useConflictMonitor.ts: Monitor konfliktów w kalendarzu sprzętu działający w tle
  * Co kilka minut pobiera dane z FireSnow, wykrywa konflikty i porównuje je z zapisaną listą znanych konfliktów.
  * Konflikty spoza tej listy to "nowe": czerwony pasek świeci, dopóki konflikt nie zostanie poprawiony w FireSnow
- * albo użytkownik nie zapisze nowych konfliktów.
+ * albo pracownik nie zapisze nowych konfliktów.
+ * Działa także na koncie wylogowanym (przypomnienie, by się zalogować): bez danych klientów, tylko liczba nowych konfliktów.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,17 +22,22 @@ export interface ConflictMonitor {
   newConflicts: KeyedConflict[];
   /** Klucze nowych konfliktów - do oznaczania ich w oknie "Sprawdź konflikty" */
   newConflictKeys: ReadonlySet<string>;
-  /** Sprawdza teraz i zapisuje wszystkie aktualne konflikty jako znane (przycisk "Zapisz nowe konflikty") */
+  /** Sprawdza teraz i zapisuje wszystkie aktualne konflikty jako znane (przycisk "Zapisz nowe konflikty", tylko pracownik) */
   acknowledge: () => Promise<void>;
 }
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
-export function useConflictMonitor(enabled: boolean): ConflictMonitor {
+export function useConflictMonitor(isEmployee: boolean): ConflictMonitor {
   const [newConflicts, setNewConflicts] = useState<KeyedConflict[]>([]);
   const checking = useRef(false);
+  // Zmiana trybu (logowanie/wylogowanie) unieważnia sprawdzenie w toku - jego wynik pochodzi z danych innego trybu
+  const generation = useRef(0);
 
-  /** Pobiera dane i znaną listę; przy pierwszym uruchomieniu zapisuje aktualne konflikty jako znane (bez fali alarmów) */
+  /**
+   * Pobiera dane i znaną listę. Przy pierwszym uruchomieniu (lista nigdy niezapisana) pracownik zapisuje aktualne
+   * konflikty jako znane (bez fali alarmów); konto wylogowane nie może zapisywać, więc wtedy nie ma z czym porównywać.
+   */
   const evaluate = useCallback(async () => {
     const { from, to } = defaultConflictPeriod();
     const dateFrom = new Date(from);
@@ -44,34 +50,34 @@ export function useConflictMonitor(enabled: boolean): ConflictMonitor {
     const result = detectConflicts(data, dateFrom, dateTo);
 
     let knownKeys = remote.keys;
-    if (knownKeys === null) {
+    if (knownKeys === null && isEmployee) {
       knownKeys = listConflicts(result).map(c => c.key);
       await saveConflictBaseline(knownKeys);
       logger.info(`Pierwsze uruchomienie: zapisano ${knownKeys.length} istniejących konfliktów jako znane`);
     }
     return { result, knownKeys };
-  }, []);
+  }, [isEmployee]);
 
   const check = useCallback(async () => {
     if (checking.current) return;
     checking.current = true;
+    const startedIn = generation.current;
     try {
       const { result, knownKeys } = await evaluate();
-      setNewConflicts(findNewConflicts(result, new Set(knownKeys)));
+      if (startedIn !== generation.current) return;
+      setNewConflicts(knownKeys === null ? [] : findNewConflicts(result, new Set(knownKeys)));
     } catch (error) {
       logger.warn('Nie udało się sprawdzić konfliktów w tle (poprzedni stan pozostaje):', error);
     } finally {
-      checking.current = false;
+      if (startedIn === generation.current) checking.current = false;
     }
   }, [evaluate]);
 
   useEffect(() => {
-    if (!enabled) {
-      setNewConflicts([]);
-      return;
-    }
-
+    generation.current += 1;
+    checking.current = false;
     void check();
+
     const timer = window.setInterval(() => {
       if (!document.hidden) void check();
     }, CONFLICT_POLL_INTERVAL_MS);
@@ -85,7 +91,7 @@ export function useConflictMonitor(enabled: boolean): ConflictMonitor {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [enabled, check]);
+  }, [check]);
 
   const acknowledge = useCallback(async () => {
     const { result } = await evaluate();

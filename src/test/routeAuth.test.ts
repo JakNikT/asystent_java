@@ -97,8 +97,10 @@ describe('trasy z danymi klientów wymagają tokenu pracownika', () => {
 describe('/api/konflikty/baseline', () => {
   const json = { 'Content-Type': 'application/json' };
 
-  it('wymaga tokenu pracownika (GET i PUT → 401)', async () => {
-    expect((await call('/api/konflikty/baseline')).status).toBe(401);
+  it('odczyt listy jest publiczny (konto wylogowane też pokazuje pasek), zapis wymaga tokenu pracownika', async () => {
+    const read = await call('/api/konflikty/baseline');
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ keys: null, savedAt: null });
     expect((await call('/api/konflikty/baseline', { method: 'PUT', headers: json, body: '{"keys":[]}' })).status).toBe(401);
   });
 

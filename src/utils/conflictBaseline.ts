@@ -35,12 +35,13 @@ function hash53(text: string): string {
 }
 
 /**
- * Klucz konfliktu: sprzęt + obie rezerwacje (klient i dni). Zmiana terminu lub klienta w FireSnow to inny konflikt,
+ * Klucz konfliktu: sprzęt + dni obu rezerwacji. Bez nazwisk klientów, bo konto wylogowane nie dostaje ich z API,
+ * a klucze muszą być takie same w trybie pracownika i klienta. Zmiana terminu w FireSnow to inny konflikt,
  * naprawiony konflikt znika z listy.
  */
 export function conflictKey(kod: string, conflict: Conflict): string {
   const { rezerwacja1: a, rezerwacja2: b } = conflict;
-  return hash53([kod, a.klient, dateToISO(a.od), dateToISO(a.do), b.klient, dateToISO(b.od), dateToISO(b.do)].join('|'));
+  return hash53([kod, dateToISO(a.od), dateToISO(a.do), dateToISO(b.od), dateToISO(b.do)].join('|'));
 }
 
 /** Płaska lista konfliktów wyniku analizy, każdy z kluczem */

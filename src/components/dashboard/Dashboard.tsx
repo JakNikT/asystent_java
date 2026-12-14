@@ -90,11 +90,12 @@ const Dashboard: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- parseDate jest czystą funkcją parsującą string
   }), [formData.height.value, formData.weight.value, formData.level, formData.gender, formData.dateFrom, formData.dateTo]);
 
-  // Monitor konfliktów w tle (tylko pracownik): czerwony pasek na górze, gdy pojawi się nowy konflikt.
+  // Monitor konfliktów w tle: czerwony pasek na górze, gdy pojawi się nowy konflikt.
   // Gdy okno konfliktów jest otwarte, nowe konflikty widać w nim, więc pasek jest ukryty.
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
   const conflictMonitor = useConflictMonitor(isEmployeeMode);
-  const showAlertBar = isEmployeeMode && !isConflictModalOpen && conflictMonitor.newConflicts.length > 0;
+  // Pasek świeci też na koncie wylogowanym (bez szczegółów) - przypomina, żeby się zalogować
+  const showAlertBar = !isConflictModalOpen && conflictMonitor.newConflicts.length > 0;
   // Widoki pełnoekranowe zaczynają się pod paskiem, żeby ich nagłówki nie były zasłonięte
   const overlayStyle = showAlertBar ? { top: CONFLICT_ALERT_BAR_HEIGHT } : undefined;
 
@@ -102,7 +103,11 @@ const Dashboard: React.FC = () => {
     <>
     {showAlertBar && (
       <>
-        <ConflictAlertBar newConflicts={conflictMonitor.newConflicts} onOpen={() => setIsConflictModalOpen(true)} />
+        <ConflictAlertBar
+          newConflicts={conflictMonitor.newConflicts}
+          isEmployee={isEmployeeMode}
+          onOpen={isEmployeeMode ? () => setIsConflictModalOpen(true) : handleToggleEmployeeMode}
+        />
         <div style={{ height: CONFLICT_ALERT_BAR_HEIGHT }} aria-hidden="true" />
       </>
     )}
