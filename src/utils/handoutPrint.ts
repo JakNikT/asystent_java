@@ -12,6 +12,8 @@ export interface HandoutPrintClient {
   total: number;
   /** Wpłacona kwota (zaliczki) */
   paid: number;
+  /** Czy znamy płatność; false = na wydruku "brak danych" zamiast mylącego 0,00 zł */
+  hasMoney: boolean;
   items: Array<{ sprzet: string; kod: string }>;
 }
 
@@ -42,7 +44,9 @@ export function buildHandoutPrintHtml(dateLabel: string, clients: HandoutPrintCl
         .map(i => `<tr><td>${escapeHtml(i.sprzet)}</td><td>${escapeHtml(i.kod)}</td><td class="done">☐</td></tr>`)
         .join('');
       const remaining = Math.max(0, c.total - c.paid);
-      const money = `wpłacono ${formatMoney(c.paid)} · pozostało do zapłaty ${formatMoney(remaining)}`;
+      const money = c.hasMoney
+        ? `wpłacono ${formatMoney(c.paid)} · pozostało do zapłaty ${formatMoney(remaining)}`
+        : 'płatność: brak danych';
       const notes = c.uwagi ? `<div class="notes">Uwagi: ${escapeHtml(c.uwagi)}</div>` : '';
       return `<div class="client"><div class="top"><h2>${escapeHtml(c.klient)}</h2><span class="money">${money}</span></div>` +
         `<div class="period">${escapeHtml(c.period)}</div>${notes}` +

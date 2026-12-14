@@ -37,6 +37,7 @@ interface ClientWithReservation {
   uwagi: string; // Uwagi z umowy (unikalne, rozdzielone nową linią)
   total: number; // Wartość pozycji po rabatach
   paid: number; // Wpłacona kwota
+  hasMoney: boolean; // Czy źródło danych podało płatność (false = nie wiadomo, nie pokazuj 0 zł)
 }
 
 // Interface dla pozycji sprzętu w widoku serwisowym
@@ -260,7 +261,8 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
             totalItems: 0,
             uwagi: '',
             total: 0,
-            paid: 0
+            paid: 0,
+            hasMoney: false
           });
         }
 
@@ -268,6 +270,8 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
 
         // Kwoty i uwagi umowy zbieramy ze wszystkich pozycji (także PROMOTOR) - zaliczka może być na dowolnej z nich
         client.total += parseFloat(res.cena_po_rabacie ?? res.cena ?? '0') || 0;
+        // Pusty string = mostek nie podał płatności (stary jar / błąd i lokalny fallback); "0" = naprawdę brak wpłaty
+        if (res.zaplacono !== undefined && res.zaplacono !== '') client.hasMoney = true;
         client.paid += parseFloat(res.zaplacono ?? '0') || 0;
         const note = res.uwagi_umowy?.trim();
         if (note) {
@@ -931,6 +935,7 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
                             uwagi: c.uwagi,
                             total: c.total,
                             paid: c.paid,
+                            hasMoney: c.hasMoney,
                             items: c.equipment.map(e => ({ sprzet: e.equipment, kod: e.kod }))
                           })),
                           new Date()

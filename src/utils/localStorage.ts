@@ -19,6 +19,7 @@ export interface ClientWithReservation {
   uwagi: string;
   total: number;
   paid: number;
+  hasMoney: boolean;
 }
 
 // Interface dla stanu widoku "wydaj"

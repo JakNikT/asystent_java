@@ -40,7 +40,7 @@ function mapFireSnowReservation(item: FireSnowReservation): Reservation {
         do: formatFireSnowDate(item.data_do),
         cena: item.cena ? item.cena.toString() : '0',
         cena_po_rabacie: item.cena_po_rabacie !== undefined ? item.cena_po_rabacie.toString() : undefined,
-        zaplacono: item.zaplacono ? item.zaplacono.toString() : '',
+        zaplacono: item.zaplacono !== undefined ? item.zaplacono.toString() : '',
         numer: item.rezerwacja_id ? item.rezerwacja_id.toString() : '',
         typumowy: item.typumowy || 'STANDARD',
         uwagi: item.uwagi || '',
