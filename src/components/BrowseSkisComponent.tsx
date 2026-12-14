@@ -68,12 +68,13 @@ interface SortConfig {
 /** Kolumna "Akcja" (przycisk Edytuj) w tabeli - tymczasowo wyłączona */
 const SHOW_ACTION_COLUMN = false;
 
-/**
- * Klucz grupy "ten sam model": marka, model, długość, typ sprzętu i kategoria
- */
+/** Normalizacja nazwy: ignoruje różnice w spacjach i wielkości liter ("HEAD SHAPE 3.0" == "head  shape 3.0") */
 const normalizeGroupName = (name: string | undefined | null): string =>
   (name || '').trim().replace(/\s+/g, ' ').toUpperCase();
 
+/**
+ * Klucz grupy "ten sam model": marka, model, długość, typ sprzętu i kategoria (nazwy znormalizowane)
+ */
 const getModelGroupKey = (ski: SkiData): string =>
   [normalizeGroupName(ski.MARKA), normalizeGroupName(ski.MODEL), ski.DLUGOSC || '', ski.TYP_SPRZETU || '', ski.KATEGORIA || ''].join('|');
 
