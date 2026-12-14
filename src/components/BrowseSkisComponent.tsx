@@ -71,8 +71,11 @@ const SHOW_ACTION_COLUMN = false;
 /**
  * Klucz grupy "ten sam model": marka, model, długość, typ sprzętu i kategoria
  */
+const normalizeGroupName = (name: string | undefined | null): string =>
+  (name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+
 const getModelGroupKey = (ski: SkiData): string =>
-  [ski.MARKA || '', ski.MODEL || '', ski.DLUGOSC, ski.TYP_SPRZETU || '', ski.KATEGORIA || ''].join('|');
+  [normalizeGroupName(ski.MARKA), normalizeGroupName(ski.MODEL), ski.DLUGOSC || '', ski.TYP_SPRZETU || '', ski.KATEGORIA || ''].join('|');
 
 export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
   allSkis,
@@ -868,22 +871,9 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
   const groupSkisByModel = (skis: SkiData[]): SkiData[] => {
     const grouped = new Map<string, SkiData>();
 
-    // Funkcja normalizacji nazwy (usuwa dodatkowe spacje, normalizuje wielkość liter)
-    // server.js: Normalizacja zapewnia, że "HEAD SHAPE 3.0" i "head shape 3.0" będą traktowane jako to samo
-    const normalizeName = (name: string): string => {
-      if (!name) return '';
-      return name.trim().replace(/\s+/g, ' ').toUpperCase();
-    };
-
     skis.forEach(ski => {
-      // Normalizuj MARKA i MODEL przed utworzeniem klucza
-      // To zapewnia, że narty z różnymi formatami nazw (np. "HEAD SHAPE 3.0" vs "head shape 3.0") będą grupowane razem
-      const normalizedMarka = normalizeName(ski.MARKA || '');
-      const normalizedModel = normalizeName(ski.MODEL || '');
-
-      // Klucz grupowania: MARKA + MODEL + DLUGOSC + TYP_SPRZETU + KATEGORIA
-      // To zapewnia, że VIP i TOP nie będą grupowane razem, nawet jeśli mają ten sam model
-      const key = `${normalizedMarka}|${normalizedModel}|${ski.DLUGOSC || ''}|${ski.TYP_SPRZETU || ''}|${ski.KATEGORIA || ''}`;
+      // Ten sam klucz co w skisByModel (z normalizacją nazw), żeby wiersz i jego numerki obejmowały tę samą grupę
+      const key = getModelGroupKey(ski);
 
       // Jeśli nie ma jeszcze tej grupy, dodaj pierwszą nartę jako reprezentanta
       if (!grouped.has(key)) {
