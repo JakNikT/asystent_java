@@ -4,6 +4,8 @@ import { createLogger } from '../utils/logger';
 import { DatePickerButton } from './DatePickerButton';
 import { loadAppState, saveAppState } from '../utils/localStorage';
 import { AuthService } from '../services/authService';
+import { printHtml } from '../utils/printHtml';
+import { buildHandoutPrintHtml } from '../utils/handoutPrint';
 
 // src/components/EquipmentHandoutView.tsx: Logger dla EquipmentHandoutView
 const logger = createLogger('EquipmentHandoutView');
@@ -32,6 +34,10 @@ interface ClientWithReservation {
   do: string;
   equipment: EquipmentListItem[]; // Płaska lista sprzętu w kolejności z umowy
   totalItems: number;
+  uwagi: string; // Uwagi z umowy (unikalne, rozdzielone nową linią)
+  total: number; // Wartość pozycji po rabatach
+  paid: number; // Wpłacona kwota
+  hasMoney: boolean; // Czy źródło danych podało płatność (false = nie wiadomo, nie pokazuj 0 zł)
 }
 
 // Interface dla pozycji sprzętu w widoku serwisowym
@@ -241,13 +247,9 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
     // Funkcja pomocnicza do grupowania rezerwacji po kliencie
     const groupByClient = (resList: ReservationData[]): ClientWithReservation[] => {
       const grouped = new Map<string, ClientWithReservation>();
+      const seenNotes = new Map<string, Set<string>>();
 
       resList.forEach(res => {
-        // Ignoruj pozycje PROMOTOR i inne nietypowe
-        if (!res.sprzet || res.sprzet.toLowerCase().includes('promotor')) {
-          return;
-        }
-
         const key = `${res.klient.trim()}_${res.od}_${res.do}`;
 
         if (!grouped.has(key)) {
@@ -256,11 +258,36 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
             od: res.od,
             do: res.do,
             equipment: [],
-            totalItems: 0
+            totalItems: 0,
+            uwagi: '',
+            total: 0,
+            paid: 0,
+            hasMoney: false
           });
         }
 
         const client = grouped.get(key)!;
+
+        // Kwoty i uwagi umowy zbieramy ze wszystkich pozycji (także PROMOTOR) - zaliczka może być na dowolnej z nich
+        client.total += parseFloat(res.cena_po_rabacie ?? res.cena ?? '0') || 0;
+        // Pusty string = mostek nie podał płatności (stary jar / błąd i lokalny fallback); "0" = naprawdę brak wpłaty
+        if (res.zaplacono !== undefined && res.zaplacono !== '') client.hasMoney = true;
+        client.paid += parseFloat(res.zaplacono ?? '0') || 0;
+        const note = res.uwagi_umowy?.trim();
+        if (note) {
+          // Uwagi umowy są wielolinijkowe i powtarzają się na każdej pozycji - porównujemy całe uwagi, nie linie
+          const seen = seenNotes.get(key) ?? new Set<string>();
+          if (!seen.has(note)) {
+            seen.add(note);
+            client.uwagi = client.uwagi ? `${client.uwagi}\n${note}` : note;
+          }
+          seenNotes.set(key, seen);
+        }
+
+        // Ignoruj pozycje PROMOTOR i inne nietypowe
+        if (!res.sprzet || res.sprzet.toLowerCase().includes('promotor')) {
+          return;
+        }
 
         // Dodaj sprzęt w kolejności z umowy (nie sortuj)
         client.equipment.push({
@@ -271,12 +298,14 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
         client.totalItems++;
       });
 
-      // Konwertuj do tablicy i sortuj klientów alfabetycznie
-      return Array.from(grouped.values()).sort((a, b) => {
-        const nameA = a.klient.toUpperCase();
-        const nameB = b.klient.toUpperCase();
-        return nameA.localeCompare(nameB);
-      });
+      // Konwertuj do tablicy (bez klientów mających wyłącznie pozycje PROMOTOR) i sortuj alfabetycznie
+      return Array.from(grouped.values())
+        .filter(client => client.totalItems > 0)
+        .sort((a, b) => {
+          const nameA = a.klient.toUpperCase();
+          const nameB = b.klient.toUpperCase();
+          return nameA.localeCompare(nameB);
+        });
     };
 
     const active = groupByClient(activeReservations);
@@ -893,12 +922,40 @@ export const EquipmentHandoutView: React.FC<EquipmentHandoutViewProps> = ({ rese
               <h2 className="text-xl lg:text-2xl font-bold text-white">
                 📅 {formatDate(selectedDate)}
               </h2>
-              <button
-                onClick={handleBackToDatePicker}
-                className="px-4 py-2 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
-              >
-                Zmień datę
-              </button>
+              <div className="flex items-center gap-2">
+                {clientsForDate.active.length > 0 && (
+                  <button
+                    onClick={() =>
+                      printHtml(
+                        buildHandoutPrintHtml(
+                          formatDate(selectedDate),
+                          clientsForDate.active.map(c => ({
+                            klient: c.klient,
+                            period: `${formatDate(c.od)} → ${formatDate(c.do)}`,
+                            uwagi: c.uwagi,
+                            total: c.total,
+                            paid: c.paid,
+                            hasMoney: c.hasMoney,
+                            items: c.equipment.map(e => ({ sprzet: e.equipment, kod: e.kod }))
+                          })),
+                          new Date()
+                        )
+                      )
+                    }
+                    disabled={isLoadingReservations}
+                    title="Wydrukuj sprzęt do wydania (rezerwacje jeszcze niewydane) w wybranym dniu"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg border border-white/10 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
+                  >
+                    🖨️ Drukuj
+                  </button>
+                )}
+                <button
+                  onClick={handleBackToDatePicker}
+                  className="px-4 py-2 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
+                >
+                  Zmień datę
+                </button>
+              </div>
             </div>
             <p className="text-white/70 text-sm">
               Klienci z rezerwacjami: <strong className="text-white">{totalClients}</strong>

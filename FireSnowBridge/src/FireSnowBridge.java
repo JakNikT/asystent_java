@@ -1009,9 +1009,14 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "  rp.BEGINDATE as data_od, " +
                     "  rp.ENDDATE as data_do, " +
                     "  rp.PRICE as cena, " +
+                    "  rp.PERCENTDISCOUNTHIB as rabat_procent, " +
+                    "  rp.VALUEDISCOUNTHIB as rabat_kwota, " +
+                    "  rp.PAYMENT as zaplacono, " +
+                    "  doc.NUMBER as numer_dokumentu, " +
+                    "  doc.DESCRIPTION as uwagi_umowy, " +
                     "  rp.RENTOBJECT_ID as obiekt_id, " +
                     "  rp.CUSTOMER_ID as klient_id, " +
-                    "  CASE WHEN rental.ID IS NOT NULL THEN 1 ELSE COALESCE(rp.STATUS, 0) END as status, " +
+                    "  CASE WHEN EXISTS (SELECT 1 FROM SESSIONINFOFGHJ si WHERE si.RENTOBJECT_ID = rp.RENTOBJECT_ID AND si.CUSTOMER_ID = rp.CUSTOMER_ID AND si.STARTTIME >= ? AND si.STARTTIME < ?) THEN 1 ELSE COALESCE(rp.STATUS, 0) END as status, " +
                     "  ae_customer.NAME as klient_nazwa, " +
                     "  rc.FORENAME as imie, " +
                     "  rc.SURNAME as nazwisko, " +
@@ -1031,7 +1036,6 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "LEFT JOIN RENTOBJECTS ro ON ro.ID = rp.RENTOBJECT_ID " +
                     "LEFT JOIN RENT_GROUPS rg_sub ON rg_sub.ID = ro.RENTGROUP_ID " +
                     "LEFT JOIN RENT_GROUPS rg_parent ON rg_parent.ID = rg_sub.RENTGROUP_ID " +
-                    "LEFT JOIN RENTALPOSITION rental ON rental.RENTOBJECT_ID = rp.RENTOBJECT_ID AND rental.CUSTOMER_ID = rp.CUSTOMER_ID AND CAST(rental.BEGINDATE AS DATE) = CAST(rp.BEGINDATE AS DATE) " +
                     "JOIN RESERVATION_DOCUMENTS rd ON rd.ID = rp.RESERVATIONDOCUMENT_ID " +
                     "JOIN ABSTRACTFACTURABLEDOCUMENT afd ON afd.ID = rd.ID " +
                     "JOIN ABSTRACTCASHABLEDOCUMENT acd ON acd.ID = afd.ID " +
@@ -1040,7 +1044,12 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "ORDER BY COALESCE(rp.STATUS, 0), rp.ID";
 
                 PreparedStatement stmt = conn.prepareStatement(sql);
-                stmt.setDate(1, java.sql.Date.valueOf(dateParam));
+                // Wydanie = sesja wypożyczenia (SESSIONINFOFGHJ, STARTTIME w ms) tego klienta na ten sprzęt w wybranym dniu
+                java.time.LocalDate day = java.sql.Date.valueOf(dateParam).toLocalDate();
+                java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+                stmt.setLong(1, day.atStartOfDay(zone).toInstant().toEpochMilli());
+                stmt.setLong(2, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
+                stmt.setDate(3, java.sql.Date.valueOf(dateParam));
                 ResultSet rs = stmt.executeQuery();
 
                 StringBuilder json = new StringBuilder("[");
@@ -1065,6 +1074,15 @@ ResultSet rsRent = stmtRent.executeQuery();
                     json.append("\"data_od\":\"").append(rs.getTimestamp("data_od")).append("\",");
                     json.append("\"data_do\":\"").append(rs.getTimestamp("data_do")).append("\",");
                     json.append("\"cena\":").append(rs.getDouble("cena")).append(",");
+                    // Płatność i rabat pozycji (NULL w bazie = 0); cena po rabacie = PRICE * (1 - procent) - rabat kwotowy
+                    double cenaBrutto = rs.getDouble("cena");
+                    double rabatProcent = rs.getDouble("rabat_procent");
+                    double rabatKwota = rs.getDouble("rabat_kwota");
+                    double cenaPoRabacie = Math.max(0, cenaBrutto * (1 - rabatProcent) - rabatKwota);
+                    json.append("\"cena_po_rabacie\":").append(Math.round(cenaPoRabacie * 100) / 100.0).append(",");
+                    json.append("\"zaplacono\":").append(rs.getDouble("zaplacono")).append(",");
+                    json.append("\"numer_dokumentu\":\"").append(escapeJson(rs.getString("numer_dokumentu"))).append("\",");
+                    json.append("\"uwagi_umowy\":\"").append(escapeJson(rs.getString("uwagi_umowy"))).append("\",");
                     json.append("\"obiekt_id\":").append(rs.getLong("obiekt_id")).append(",");
                     json.append("\"klient_id\":").append(rs.getLong("klient_id")).append(",");
 
