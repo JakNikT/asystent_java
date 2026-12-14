@@ -1016,7 +1016,7 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "  doc.DESCRIPTION as uwagi_umowy, " +
                     "  rp.RENTOBJECT_ID as obiekt_id, " +
                     "  rp.CUSTOMER_ID as klient_id, " +
-                    "  CASE WHEN rental.ID IS NOT NULL THEN 1 ELSE COALESCE(rp.STATUS, 0) END as status, " +
+                    "  CASE WHEN EXISTS (SELECT 1 FROM SESSIONINFOFGHJ si WHERE si.RENTOBJECT_ID = rp.RENTOBJECT_ID AND si.CUSTOMER_ID = rp.CUSTOMER_ID AND si.STARTTIME >= ? AND si.STARTTIME < ?) THEN 1 ELSE COALESCE(rp.STATUS, 0) END as status, " +
                     "  ae_customer.NAME as klient_nazwa, " +
                     "  rc.FORENAME as imie, " +
                     "  rc.SURNAME as nazwisko, " +
@@ -1036,7 +1036,6 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "LEFT JOIN RENTOBJECTS ro ON ro.ID = rp.RENTOBJECT_ID " +
                     "LEFT JOIN RENT_GROUPS rg_sub ON rg_sub.ID = ro.RENTGROUP_ID " +
                     "LEFT JOIN RENT_GROUPS rg_parent ON rg_parent.ID = rg_sub.RENTGROUP_ID " +
-                    "LEFT JOIN RENTALPOSITION rental ON rental.RENTOBJECT_ID = rp.RENTOBJECT_ID AND rental.CUSTOMER_ID = rp.CUSTOMER_ID AND CAST(rental.BEGINDATE AS DATE) = CAST(rp.BEGINDATE AS DATE) " +
                     "JOIN RESERVATION_DOCUMENTS rd ON rd.ID = rp.RESERVATIONDOCUMENT_ID " +
                     "JOIN ABSTRACTFACTURABLEDOCUMENT afd ON afd.ID = rd.ID " +
                     "JOIN ABSTRACTCASHABLEDOCUMENT acd ON acd.ID = afd.ID " +
@@ -1045,7 +1044,12 @@ ResultSet rsRent = stmtRent.executeQuery();
                     "ORDER BY COALESCE(rp.STATUS, 0), rp.ID";
 
                 PreparedStatement stmt = conn.prepareStatement(sql);
-                stmt.setDate(1, java.sql.Date.valueOf(dateParam));
+                // Wydanie = sesja wypożyczenia (SESSIONINFOFGHJ, STARTTIME w ms) tego klienta na ten sprzęt w wybranym dniu
+                java.time.LocalDate day = java.sql.Date.valueOf(dateParam).toLocalDate();
+                java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+                stmt.setLong(1, day.atStartOfDay(zone).toInstant().toEpochMilli());
+                stmt.setLong(2, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
+                stmt.setDate(3, java.sql.Date.valueOf(dateParam));
                 ResultSet rs = stmt.executeQuery();
 
                 StringBuilder json = new StringBuilder("[");
