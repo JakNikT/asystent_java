@@ -142,6 +142,18 @@ export function extractFlexFromModel(model: string): string | null {
     }
   }
   
+  // Wzorzec 6: Liczba z prefiksem R (np. "BOA R110 SLV")
+  const rPrefixMatch = model.match(/\bR(\d{2,3})\b/i);
+  if (rPrefixMatch && isValidFlex(parseInt(rPrefixMatch[1]))) {
+    return rPrefixMatch[1];
+  }
+
+  // Wzorzec 7: Pojedyncza cyfra (7 lub 9) ze spacją przed rokiem w nawiasach (np. "EDGE LYT 7 (2026)") - mnożymy przez 10
+  const spacedBracketMatch = model.match(/\s([79])\s+\(/);
+  if (spacedBracketMatch) {
+    return (parseInt(spacedBracketMatch[1]) * 10).toString();
+  }
+
   return null;
 }
 
@@ -164,6 +176,10 @@ export function removeFlexFromModel(model: string): string {
   // Usuń pojedynczą cyfrę (7 lub 9) w nawiasach (np. "7(70)", "9(90)")
   cleaned = cleaned.replace(/[79]\(\d+\)/g, '');
   
+  // Usuń liczbę z prefiksem R (np. "BOA R110 SLV") i pojedynczą cyfrę 7/9 przed rokiem (np. "EDGE LYT 7 (2026)")
+  cleaned = cleaned.replace(new RegExp(`\\bR(${FLEX_VALUES_PATTERN})\\b`, 'gi'), '');
+  cleaned = cleaned.replace(/\s[79]\s+\(/g, ' (');
+
   // Usuń liczbę flex (60-130, co 5) przed rokiem w nawiasach (np. "QUEST ACCESS 80 (2024)")
   // Używamy lookahead aby zachować spację przed nawiasem
   cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s*\\(`, 'g'), ' (');
@@ -187,18 +203,26 @@ export function removeFlexFromModel(model: string): string {
  */
 export function formatModelName(ski: SkiData): string {
   if (!ski.MODEL) return ski.MODEL || '';
-  
+
+  let model = ski.MODEL;
+
   // Dla desek snowboardowych usuń frazy związane z snowboardem
   if (ski.TYP_SPRZETU === 'DESKI') {
-    return cleanSnowboardModelName(ski.MODEL);
+    model = cleanSnowboardModelName(model);
   }
-  
   // Dla butów dorosłych usuń flex z nazwy modelu
-  if (ski.TYP_SPRZETU === 'BUTY' && ski.KATEGORIA === 'DOROSLE') {
-    return removeFlexFromModel(ski.MODEL);
+  else if (ski.TYP_SPRZETU === 'BUTY' && ski.KATEGORIA === 'DOROSLE') {
+    model = removeFlexFromModel(model);
   }
-  
-  // Dla innych typów sprzętu zwróć bez zmian
-  return ski.MODEL;
+
+  // Marka wzięta z modelu (gdy MARKA to sam prefiks, np. "NOWE") jest już w kolumnie Marka - nie powtarzaj jej w modelu
+  if (ski.MARKA && !cleanBrandName(ski.MARKA)) {
+    const brand = formatBrandName(ski);
+    if (brand && model.toUpperCase().startsWith(brand.toUpperCase() + ' ')) {
+      model = model.slice(brand.length).trim();
+    }
+  }
+
+  return model;
 }
 
