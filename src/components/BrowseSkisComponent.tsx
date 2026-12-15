@@ -851,7 +851,11 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
       if (aValue > bValue) {
         return config.direction === 'asc' ? 1 : -1;
       }
-      return 0;
+
+      // Remis: kolejność dodatkowa zawsze rosnąco - najpierw rozmiar (długość), potem flex
+      const lengthDiff = Number(a.DLUGOSC) - Number(b.DLUGOSC);
+      if (config.field !== 'DLUGOSC' && lengthDiff !== 0) return lengthDiff;
+      return Number(extractFlexFromModel(a.MODEL) ?? 0) - Number(extractFlexFromModel(b.MODEL) ?? 0);
     });
   };
 

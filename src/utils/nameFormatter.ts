@@ -40,7 +40,7 @@ export function cleanBrandName(brand: string): string {
   
   // Usuń prefiksy związane ze statusem/typem (case-insensitive)
   // Usuń jeśli marka składa się tylko z prefiksu lub jeśli prefiks jest na początku ze spacją
-  cleaned = cleaned.replace(/^(NOWA|SNOWBOARD|SNOWBOARDOWA|UŻYWANA|SNOWB\.?)(\s+|$)/i, '');
+  cleaned = cleaned.replace(/^(NOWA|NOWE|NOWY|SNOWBOARD|SNOWBOARDOWA|UŻYWANA|SNOWB\.?)(\s+|$)/i, '');
   
   // Trim i zwróć
   cleaned = cleaned.trim();
@@ -77,10 +77,23 @@ export function formatBrandName(ski: SkiData): string {
   return cleanedBrand;
 }
 
+const FLEX_MIN = 60;
+const FLEX_MAX = 130;
+
+/** Flex to liczba od 60 do 130, co 5 */
+const isValidFlex = (value: number): boolean =>
+  value >= FLEX_MIN && value <= FLEX_MAX && value % 5 === 0;
+
+/** Alternatywa regexa ze wszystkimi poprawnymi wartościami flexu (60|65|...|130) */
+const FLEX_VALUES_PATTERN = Array.from(
+  { length: (FLEX_MAX - FLEX_MIN) / 5 + 1 },
+  (_, i) => FLEX_MIN + i * 5
+).join('|');
+
 /**
  * Wyciąga wartość flex z nazwy modelu butów dorosłych
  * src/utils/nameFormatter.ts: Wyciąganie flexu z nazwy modelu
- * Flex to liczba od 70 do 120 (co 5: 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120)
+ * Flex to liczba od 60 do 130 (co 5)
  * Obsługuje wzorce: liczba przed W/M/R, na końcu nazwy, oraz pojedyncza cyfra (7 lub 9) mnożona przez 10
  */
 export function extractFlexFromModel(model: string): string | null {
@@ -90,8 +103,7 @@ export function extractFlexFromModel(model: string): string | null {
   const multiDigitMatch = model.match(/(\d{2,3})\s*[WMR]/i);
   if (multiDigitMatch) {
     const flexValue = parseInt(multiDigitMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return multiDigitMatch[1];
     }
   }
@@ -115,8 +127,7 @@ export function extractFlexFromModel(model: string): string | null {
   const endNumberMatch = model.match(/\s(\d{2,3})(?:\s*\(|\s*$)/);
   if (endNumberMatch) {
     const flexValue = parseInt(endNumberMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return endNumberMatch[1];
     }
   }
@@ -126,8 +137,7 @@ export function extractFlexFromModel(model: string): string | null {
   const middleNumberMatch = model.match(/\s(\d{2,3})\s/);
   if (middleNumberMatch) {
     const flexValue = parseInt(middleNumberMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return middleNumberMatch[1];
     }
   }
@@ -154,16 +164,16 @@ export function removeFlexFromModel(model: string): string {
   // Usuń pojedynczą cyfrę (7 lub 9) w nawiasach (np. "7(70)", "9(90)")
   cleaned = cleaned.replace(/[79]\(\d+\)/g, '');
   
-  // Usuń liczbę flex (70-120, co 5) przed rokiem w nawiasach (np. "QUEST ACCESS 80 (2024)")
+  // Usuń liczbę flex (60-130, co 5) przed rokiem w nawiasach (np. "QUEST ACCESS 80 (2024)")
   // Używamy lookahead aby zachować spację przed nawiasem
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s*\(/g, ' (');
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s*\\(`, 'g'), ' (');
   
-  // Usuń liczbę flex (70-120, co 5) na końcu nazwy (np. "QUEST ACCESS 80")
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s*$/g, '');
+  // Usuń liczbę flex (60-130, co 5) na końcu nazwy (np. "QUEST ACCESS 80")
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s*$`, 'g'), '');
   
-  // Usuń liczbę flex (70-120, co 5) w środku nazwy otoczoną spacjami
+  // Usuń liczbę flex (60-130, co 5) w środku nazwy otoczoną spacjami
   // (np. "MACH SPORT MV 90", "SPEEDMACHINE 110")
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s/g, ' ');
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s`, 'g'), ' ');
   
   // Usuń podwójne spacje i trim
   cleaned = cleaned.replace(/\s+/g, ' ').trim();
