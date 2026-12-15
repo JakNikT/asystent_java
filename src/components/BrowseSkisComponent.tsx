@@ -851,7 +851,11 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
       if (aValue > bValue) {
         return config.direction === 'asc' ? 1 : -1;
       }
-      return 0;
+
+      // Remis: kolejność dodatkowa zawsze rosnąco - najpierw rozmiar (długość), potem flex
+      const lengthDiff = Number(a.DLUGOSC) - Number(b.DLUGOSC);
+      if (config.field !== 'DLUGOSC' && lengthDiff !== 0) return lengthDiff;
+      return Number(extractFlexFromModel(a.MODEL) ?? 0) - Number(extractFlexFromModel(b.MODEL) ?? 0);
     });
   };
 
@@ -888,7 +892,12 @@ export const BrowseSkisComponent: React.FC<BrowseSkisComponentProps> = ({
   const currentSearchState = getLocalSearchState();
   const filteredSkis = filterSkis(allSkis, currentSearchState.searchTerm, activeFilter, currentSearchState.searchFlex, currentSearchState.searchDlugosc);
   const groupedSkis = groupSkisByModel(filteredSkis); // Grupowanie po modelu
-  const sortedByConfig = sortSkis(groupedSkis, sortConfig);
+  // Po wybraniu rozmiaru (filtr długości) domyślne sortowanie po długości traci sens - sortuj po flexie, potem rozmiarze
+  const isLengthFilterActive = currentSearchState.searchDlugosc.trim() !== '' || selectedLengthFilters.size > 0;
+  const effectiveSortConfig: SortConfig = isLengthFilterActive && sortConfig.field === 'DLUGOSC'
+    ? { field: 'FLEX', direction: 'asc' }
+    : sortConfig;
+  const sortedByConfig = sortSkis(groupedSkis, effectiveSortConfig);
   // Przy ukrywaniu zarezerwowanych: najpierw pozycje z wolnymi numerkami (tylko wolne),
   // potem sekcja "Zajęty sprzęt": pozycje z zarezerwowanymi numerkami (tylko zarezerwowane).
   // Pozycja częściowo zajęta występuje w obu sekcjach.

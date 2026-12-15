@@ -40,7 +40,7 @@ export function cleanBrandName(brand: string): string {
   
   // Usuń prefiksy związane ze statusem/typem (case-insensitive)
   // Usuń jeśli marka składa się tylko z prefiksu lub jeśli prefiks jest na początku ze spacją
-  cleaned = cleaned.replace(/^(NOWA|SNOWBOARD|SNOWBOARDOWA|UŻYWANA|SNOWB\.?)(\s+|$)/i, '');
+  cleaned = cleaned.replace(/^(NOWA|NOWE|NOWY|SNOWBOARD|SNOWBOARDOWA|UŻYWANA|SNOWB\.?)(\s+|$)/i, '');
   
   // Trim i zwróć
   cleaned = cleaned.trim();
@@ -77,10 +77,23 @@ export function formatBrandName(ski: SkiData): string {
   return cleanedBrand;
 }
 
+const FLEX_MIN = 60;
+const FLEX_MAX = 130;
+
+/** Flex to liczba od 60 do 130, co 5 */
+const isValidFlex = (value: number): boolean =>
+  value >= FLEX_MIN && value <= FLEX_MAX && value % 5 === 0;
+
+/** Alternatywa regexa ze wszystkimi poprawnymi wartościami flexu (60|65|...|130) */
+const FLEX_VALUES_PATTERN = Array.from(
+  { length: (FLEX_MAX - FLEX_MIN) / 5 + 1 },
+  (_, i) => FLEX_MIN + i * 5
+).join('|');
+
 /**
  * Wyciąga wartość flex z nazwy modelu butów dorosłych
  * src/utils/nameFormatter.ts: Wyciąganie flexu z nazwy modelu
- * Flex to liczba od 70 do 120 (co 5: 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120)
+ * Flex to liczba od 60 do 130 (co 5)
  * Obsługuje wzorce: liczba przed W/M/R, na końcu nazwy, oraz pojedyncza cyfra (7 lub 9) mnożona przez 10
  */
 export function extractFlexFromModel(model: string): string | null {
@@ -90,8 +103,7 @@ export function extractFlexFromModel(model: string): string | null {
   const multiDigitMatch = model.match(/(\d{2,3})\s*[WMR]/i);
   if (multiDigitMatch) {
     const flexValue = parseInt(multiDigitMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return multiDigitMatch[1];
     }
   }
@@ -115,8 +127,7 @@ export function extractFlexFromModel(model: string): string | null {
   const endNumberMatch = model.match(/\s(\d{2,3})(?:\s*\(|\s*$)/);
   if (endNumberMatch) {
     const flexValue = parseInt(endNumberMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return endNumberMatch[1];
     }
   }
@@ -126,12 +137,23 @@ export function extractFlexFromModel(model: string): string | null {
   const middleNumberMatch = model.match(/\s(\d{2,3})\s/);
   if (middleNumberMatch) {
     const flexValue = parseInt(middleNumberMatch[1]);
-    // Sprawdź czy to poprawna wartość flex (70-120, co 5)
-    if (flexValue >= 70 && flexValue <= 120 && flexValue % 5 === 0) {
+    if (isValidFlex(flexValue)) {
       return middleNumberMatch[1];
     }
   }
   
+  // Wzorzec 6: Liczba z prefiksem R (np. "BOA R110 SLV")
+  const rPrefixMatch = model.match(/\bR(\d{2,3})\b/i);
+  if (rPrefixMatch && isValidFlex(parseInt(rPrefixMatch[1]))) {
+    return rPrefixMatch[1];
+  }
+
+  // Wzorzec 7: Pojedyncza cyfra (7 lub 9) ze spacją przed rokiem w nawiasach (np. "EDGE LYT 7 (2026)") - mnożymy przez 10
+  const spacedBracketMatch = model.match(/\s([79])\s+\(/);
+  if (spacedBracketMatch) {
+    return (parseInt(spacedBracketMatch[1]) * 10).toString();
+  }
+
   return null;
 }
 
@@ -154,16 +176,20 @@ export function removeFlexFromModel(model: string): string {
   // Usuń pojedynczą cyfrę (7 lub 9) w nawiasach (np. "7(70)", "9(90)")
   cleaned = cleaned.replace(/[79]\(\d+\)/g, '');
   
-  // Usuń liczbę flex (70-120, co 5) przed rokiem w nawiasach (np. "QUEST ACCESS 80 (2024)")
+  // Usuń liczbę z prefiksem R (np. "BOA R110 SLV") i pojedynczą cyfrę 7/9 przed rokiem (np. "EDGE LYT 7 (2026)")
+  cleaned = cleaned.replace(new RegExp(`\\bR(${FLEX_VALUES_PATTERN})\\b`, 'gi'), '');
+  cleaned = cleaned.replace(/\s[79]\s+\(/g, ' (');
+
+  // Usuń liczbę flex (60-130, co 5) przed rokiem w nawiasach (np. "QUEST ACCESS 80 (2024)")
   // Używamy lookahead aby zachować spację przed nawiasem
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s*\(/g, ' (');
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s*\\(`, 'g'), ' (');
   
-  // Usuń liczbę flex (70-120, co 5) na końcu nazwy (np. "QUEST ACCESS 80")
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s*$/g, '');
+  // Usuń liczbę flex (60-130, co 5) na końcu nazwy (np. "QUEST ACCESS 80")
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s*$`, 'g'), '');
   
-  // Usuń liczbę flex (70-120, co 5) w środku nazwy otoczoną spacjami
+  // Usuń liczbę flex (60-130, co 5) w środku nazwy otoczoną spacjami
   // (np. "MACH SPORT MV 90", "SPEEDMACHINE 110")
-  cleaned = cleaned.replace(/\s(70|75|80|85|90|95|100|105|110|115|120)\s/g, ' ');
+  cleaned = cleaned.replace(new RegExp(`\\s(${FLEX_VALUES_PATTERN})\\s`, 'g'), ' ');
   
   // Usuń podwójne spacje i trim
   cleaned = cleaned.replace(/\s+/g, ' ').trim();
@@ -177,18 +203,26 @@ export function removeFlexFromModel(model: string): string {
  */
 export function formatModelName(ski: SkiData): string {
   if (!ski.MODEL) return ski.MODEL || '';
-  
+
+  let model = ski.MODEL;
+
   // Dla desek snowboardowych usuń frazy związane z snowboardem
   if (ski.TYP_SPRZETU === 'DESKI') {
-    return cleanSnowboardModelName(ski.MODEL);
+    model = cleanSnowboardModelName(model);
   }
-  
   // Dla butów dorosłych usuń flex z nazwy modelu
-  if (ski.TYP_SPRZETU === 'BUTY' && ski.KATEGORIA === 'DOROSLE') {
-    return removeFlexFromModel(ski.MODEL);
+  else if (ski.TYP_SPRZETU === 'BUTY' && ski.KATEGORIA === 'DOROSLE') {
+    model = removeFlexFromModel(model);
   }
-  
-  // Dla innych typów sprzętu zwróć bez zmian
-  return ski.MODEL;
+
+  // Marka wzięta z modelu (gdy MARKA to sam prefiks, np. "NOWE") jest już w kolumnie Marka - nie powtarzaj jej w modelu
+  if (ski.MARKA && !cleanBrandName(ski.MARKA)) {
+    const brand = formatBrandName(ski);
+    if (brand && model.toUpperCase().startsWith(brand.toUpperCase() + ' ')) {
+      model = model.slice(brand.length).trim();
+    }
+  }
+
+  return model;
 }
 
