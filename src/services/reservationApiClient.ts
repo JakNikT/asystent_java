@@ -6,7 +6,7 @@
 import { createLogger } from '../utils/logger';
 import { toastService } from '../hooks/useToast';
 import { parseApiError, handleApiError } from '../utils/apiErrorHandler';
-import type { ReservationData, ReservationInfo, AvailabilityInfo } from '../types/reservation.types';
+import type { ReservationData, ReservationInfo, AvailabilityInfo, ReturnedEquipment } from '../types/reservation.types';
 import { AuthService } from './authService';
 import { DEFAULT_RENTAL_DAYS, SERVICE_BUFFER_DAYS, calendarDayNumber, dayGap } from '../utils/availability';
 import { dateToISO } from '../utils/dateParts';
@@ -241,6 +241,15 @@ private static formatFireSnowDateString(dateStr: string | null | undefined): str
     return dateStr || '';
   }
 }
+
+  static async loadReturnedEquipment(date: string, signal: AbortSignal): Promise<ReturnedEquipment[]> {
+    const query = new URLSearchParams({ date });
+    const response = await AuthService.fetch(`${API_BASE_URL}/wypozyczenia/zwroty?${query}`, { signal });
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return response.json();
+  }
 
   /**
    * Pobiera przeszłe wypożyczenia (zwrócone) z serwera

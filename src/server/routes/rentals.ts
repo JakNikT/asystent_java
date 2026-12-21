@@ -13,6 +13,7 @@ router.use(requireEmployeeAuth);
 
 router.get('/aktualne', rentalController.getActive);
 router.get('/przeszle', rentalController.getPast);
+router.get('/zwroty', rentalController.getReturnedEquipment);
 
 export default router;
 

@@ -5,6 +5,7 @@
 
 import logger from '../config/logger.js';
 import type { FireSnowEquipment, Equipment } from '../types/services.types.js';
+import type { ReturnedEquipmentCategory } from '../../types/reservation.types.js';
 
 /**
  * Typ dla mapowania typu i kategorii sprzętu
@@ -14,17 +15,8 @@ interface EquipmentTypeMapping {
     KATEGORIA: 'VIP' | 'TOP' | 'JUNIOR' | 'DOROSLE' | '';
 }
 
-/**
- * Mapuje ID grupy z FireSnow na TYP_SPRZETU i KATEGORIA
- * Mapuje bezpośrednio po parentGroupId (parent grup podrzędnych)
- */
-export function mapGroupToEquipmentType(
-    subGroupId: number | undefined,
-    parentGroupId: number | undefined,
-    parentGroupName?: string
-): EquipmentTypeMapping {
-    // 1. Sprawdź bezpośrednio po parentGroupId (Sezon 27 + Sezon 26 wsteczna kompatybilność)
-    switch (parentGroupId) {
+function findEquipmentTypeByGroupId(groupId: number | null | undefined): EquipmentTypeMapping | undefined {
+    switch (groupId) {
         // NARTY - TOP
         case 130615: // TOP27
         case 82293:  // TOP (26)
@@ -60,8 +52,43 @@ export function mapGroupToEquipmentType(
         case 83760:  // BUTY S (26)
             return { TYP_SPRZETU: 'BUTY_SNOWBOARD', KATEGORIA: '' };
     }
+    return undefined;
+}
 
-    // 2. Fallback po nazwie grupy (zabezpieczenie na kolejne sezony)
+function categoryByGroupId(groupId: number | null): ReturnedEquipmentCategory | null {
+    switch (findEquipmentTypeByGroupId(groupId)?.TYP_SPRZETU) {
+        case 'NARTY': return 'narty';
+        case 'DESKI': return 'deski';
+        case 'BUTY':
+        case 'BUTY_SNOWBOARD': return 'buty';
+    }
+
+    switch (groupId) {
+        case 82291:
+        case 85528: return 'narty';
+        case 82737: return 'buty';
+        case 85813: return 'deski';
+        default: return null;
+    }
+}
+
+export function mapReturnedEquipmentCategory(groupId: number | null, parentGroupId: number | null): ReturnedEquipmentCategory | null {
+    return categoryByGroupId(groupId) ?? categoryByGroupId(parentGroupId);
+}
+
+/**
+ * Mapuje ID grupy z FireSnow na TYP_SPRZETU i KATEGORIA
+ * Mapuje bezpośrednio po parentGroupId (parent grup podrzędnych)
+ */
+export function mapGroupToEquipmentType(
+    subGroupId: number | undefined,
+    parentGroupId: number | undefined,
+    parentGroupName?: string
+): EquipmentTypeMapping {
+    const byId = findEquipmentTypeByGroupId(parentGroupId);
+    if (byId) return byId;
+
+    // Fallback po nazwie grupy (zabezpieczenie na kolejne sezony)
     if (parentGroupName) {
         const nameUpper = parentGroupName.toUpperCase().trim();
         if (nameUpper.includes('TOP')) {

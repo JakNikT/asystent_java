@@ -8,6 +8,7 @@ import logger from '../config/logger.js';
 import type {
     FireSnowReservation,
     FireSnowRental,
+    FireSnowReturnedEquipment,
     FireSnowEquipment,
     FireSnowHistoryClient,
     FireSnowHistoryContract,
@@ -87,6 +88,10 @@ export const fireSnowService = {
      */
     async getPastRentals(): Promise<FireSnowRental[]> {
         return fetchFireSnow<FireSnowRental[]>('/api/wypozyczenia/przeszle');
+    },
+
+    async getReturnedEquipment(date: string): Promise<FireSnowReturnedEquipment[]> {
+        return fetchFireSnow<FireSnowReturnedEquipment[]>(`/api/wypozyczenia/zwroty?${new URLSearchParams({ date })}`);
     },
 
     /**

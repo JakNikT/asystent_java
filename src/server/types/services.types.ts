@@ -2,6 +2,13 @@
  * src/server/types/services.types.ts: Typy dla serwisów (rezerwacje, wypożyczenia, sprzęt)
  */
 
+import type { ReturnedEquipment } from '../../types/reservation.types.js';
+
+export interface FireSnowReturnedEquipment extends Omit<ReturnedEquipment, 'kategoria'> {
+  group_id: number | null;
+  parent_group_id: number | null;
+}
+
 /**
  * Rezerwacja z FireSnow API (surowe dane)
  */

@@ -10,10 +10,17 @@ import com.sun.net.httpserver.HttpExchange;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Properties;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.sql.PreparedStatement;
 
@@ -483,6 +490,149 @@ public class FireSnowBridge {
         }
     }
     
+    private static final ZoneId RENTAL_ZONE = ZoneId.of("Europe/Warsaw");
+
+    private record EquipmentReturn(long id, long returnTime, boolean due, String name, String code, Long groupId, Long parentGroupId) {}
+
+    static String equipmentReturnsForDate(Connection conn, LocalDate day, Instant now) throws SQLException {
+        // Rental session times are epoch milliseconds; reservation timestamps are local FireSnow times.
+        String returnsSql = """
+            SELECT events.RENTOBJECT_ID, events.return_time, events.is_due, eq.NAME, eq.CODE,
+                   ro.RENTGROUP_ID AS group_id, rg.RENTGROUP_ID AS parent_group_id
+            FROM (
+                SELECT RENTOBJECT_ID, MAX(STOPTIME) AS return_time, FALSE AS is_due
+                FROM SESSIONINFOFGHJ
+                WHERE STOPTIME >= ? AND STOPTIME < ? AND STOPTIME <> 0 AND RENTOBJECT_ID > 0
+                GROUP BY RENTOBJECT_ID
+                UNION ALL
+                SELECT RENTOBJECT_ID, MIN(STARTTIME + REMAININGTIME) AS return_time, TRUE AS is_due
+                FROM SESSIONINFOFGHJ
+                WHERE STOPTIME = 0 AND RENTOBJECT_ID > 0 AND STARTTIME > 0 AND REMAININGTIME > 0
+                  AND STARTTIME + REMAININGTIME >= ? AND STARTTIME + REMAININGTIME < ?
+                GROUP BY RENTOBJECT_ID
+            ) events
+            LEFT JOIN ABSTRACTENTITYCM eq ON eq.ID = events.RENTOBJECT_ID
+            LEFT JOIN RENTOBJECTS ro ON ro.ID = events.RENTOBJECT_ID
+            LEFT JOIN RENT_GROUPS rg ON rg.ID = ro.RENTGROUP_ID
+            ORDER BY events.RENTOBJECT_ID, events.is_due
+            """;
+
+        long dayStart = day.atStartOfDay(RENTAL_ZONE).toInstant().toEpochMilli();
+        long nextDayStart = day.plusDays(1).atStartOfDay(RENTAL_ZONE).toInstant().toEpochMilli();
+        Map<Long, EquipmentReturn> unmatched = new LinkedHashMap<>();
+        try (PreparedStatement stmt = conn.prepareStatement(returnsSql)) {
+            stmt.setLong(1, dayStart);
+            stmt.setLong(2, nextDayStart);
+            stmt.setLong(3, dayStart);
+            stmt.setLong(4, nextDayStart);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    long id = rs.getLong("RENTOBJECT_ID");
+                    // If the item was returned and rented out again, its outstanding return takes precedence.
+                    unmatched.put(id, new EquipmentReturn(id, rs.getLong("return_time"), rs.getBoolean("is_due"),
+                        rs.getString("NAME"), rs.getString("CODE"), rs.getObject("group_id", Long.class),
+                        rs.getObject("parent_group_id", Long.class)));
+                }
+            }
+        }
+        if (unmatched.isEmpty()) return "[]";
+
+        // Fetch matches for the whole set; a correlated top-1 query sorts reservations again for each item.
+        Long[] ids = unmatched.keySet().toArray(Long[]::new);
+        String reservationSql = """
+            SELECT RENTOBJECT_ID, BEGINDATE, ENDDATE
+            FROM RESERVATIONPOSITION
+            WHERE (STATUS = 0 OR STATUS IS NULL) AND BEGINDATE >= ?
+              AND RENTOBJECT_ID IN (SELECT * FROM UNNEST(CAST(? AS BIGINT ARRAY[%d])))
+            ORDER BY BEGINDATE, RENTOBJECT_ID, ID
+            """.formatted(ids.length);
+
+        StringBuilder json = new StringBuilder("[");
+        Array equipmentIds = conn.createArrayOf("BIGINT", ids);
+        try (PreparedStatement stmt = conn.prepareStatement(reservationSql)) {
+            stmt.setObject(1, LocalDateTime.ofInstant(now, RENTAL_ZONE));
+            stmt.setArray(2, equipmentIds);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (!unmatched.isEmpty() && rs.next()) {
+                    EquipmentReturn item = unmatched.remove(rs.getLong("RENTOBJECT_ID"));
+                    if (item != null) {
+                        appendEquipmentReturn(json, item,
+                            rs.getObject("BEGINDATE", LocalDateTime.class),
+                            rs.getObject("ENDDATE", LocalDateTime.class));
+                    }
+                }
+            }
+        } finally {
+            equipmentIds.free();
+        }
+
+        for (EquipmentReturn item : unmatched.values()) {
+            appendEquipmentReturn(json, item, null, null);
+        }
+        return json.append(']').toString();
+    }
+
+    private static void appendEquipmentReturn(StringBuilder json, EquipmentReturn item, LocalDateTime start, LocalDateTime end) {
+        if (json.length() > 1) json.append(',');
+        json.append("{\"obiekt_id\":").append(item.id())
+            .append(",\"sprzet\":\"").append(escapeJson(item.name()))
+            .append("\",\"kod\":\"").append(escapeJson(item.code()))
+            .append("\",\"zwrot\":\"")
+            .append(LocalDateTime.ofInstant(Instant.ofEpochMilli(item.returnTime()), RENTAL_ZONE))
+            .append("\",\"oczekuje_na_zwrot\":").append(item.due())
+            .append(",\"group_id\":").append(item.groupId())
+            .append(",\"parent_group_id\":").append(item.parentGroupId())
+            .append(",\"nastepna_rezerwacja\":");
+
+        if (start == null) {
+            json.append("null");
+        } else {
+            json.append("{\"od\":\"").append(start).append("\",\"do\":");
+            if (end == null) json.append("null");
+            else json.append('"').append(end).append('"');
+            json.append('}');
+        }
+        json.append('}');
+    }
+
+    static class ZwrotyDlaDatyHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String date = parseQuery(exchange.getRequestURI().getRawQuery()).get("date");
+            if (date == null || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || date.startsWith("0000")) {
+                sendJson(exchange, 400, "{\"error\":\"Podaj prawidłową datę w formacie YYYY-MM-DD\"}");
+                return;
+            }
+
+            LocalDate day;
+            try {
+                day = LocalDate.parse(date);
+            } catch (DateTimeParseException e) {
+                sendJson(exchange, 400, "{\"error\":\"Podaj prawidłową datę w formacie YYYY-MM-DD\"}");
+                return;
+            }
+
+            String result;
+            long started = System.nanoTime();
+            long connected;
+            try (DbSession session = openSession()) {
+                connected = System.nanoTime();
+                result = equipmentReturnsForDate(session.connection, day, Instant.now());
+            } catch (SQLException e) {
+                System.err.println("FireSnowBridge: Could not load returned equipment: " + e.getMessage());
+                sendJson(exchange, 500, "{\"error\":\"Błąd pobierania zwróconego sprzętu\"}");
+                return;
+            }
+
+            long finished = System.nanoTime();
+            if (finished - started >= TimeUnit.SECONDS.toNanos(1)) {
+                System.out.printf("FireSnowBridge: Returned equipment %s: openSession=%d ms, query=%d ms%n",
+                    day, TimeUnit.NANOSECONDS.toMillis(connected - started), TimeUnit.NANOSECONDS.toMillis(finished - connected));
+            }
+            sendJson(exchange, 200, result);
+        }
+    }
+
     /**
      * Handler for endpoint /api/narty/zarezerwowane
      * Returns list of reserved skis (grouped, which are occupied)
@@ -1543,6 +1693,7 @@ ResultSet rsRent = stmtRent.executeQuery();
             server.createContext("/api/rezerwacje/aktywne", new AktywnRezerwacjeHandler());
             server.createContext("/api/wypozyczenia/aktualne", new AktywneWypozyczeniaHandler());
             server.createContext("/api/wypozyczenia/przeszle", new PrzeszleWypozyczeniaHandler());
+            server.createContext("/api/wypozyczenia/zwroty", new ZwrotyDlaDatyHandler());
             server.createContext("/api/narty/zarezerwowane", new ZarezerwowaneNartyHandler());
             server.createContext("/api/dostepnosc/okres", new DostepnoscOkresHandler());
             server.createContext("/api/sprzet/wszystkie", new WszystkieSprzetHandler());
@@ -1568,6 +1719,7 @@ ResultSet rsRent = stmtRent.executeQuery();
             System.out.println("  GET /api/rezerwacje/aktywne       - Get active reservations");
             System.out.println("  GET /api/wypozyczenia/aktualne    - Get active rentals");
             System.out.println("  GET /api/wypozyczenia/przeszle    - Get past rentals (returned)");
+            System.out.println("  GET /api/wypozyczenia/zwroty      - Get returned equipment with next reservations");
             System.out.println("  GET /api/narty/zarezerwowane      - Get reserved skis");
             System.out.println("  GET /api/dostepnosc/okres         - Get availability for date range");
             System.out.println("  GET /api/sprzet/wszystkie          - Get all equipment with full parameters");
