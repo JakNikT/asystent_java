@@ -4,6 +4,7 @@ import type { ReservationData } from '../types/reservation.types';
 import { createLogger } from '../utils/logger';
 import { EquipmentHandoutView } from './EquipmentHandoutView';
 import { FreeEquipmentView } from './FreeEquipmentView';
+import { ReturnedEquipmentList } from './ReturnedEquipmentList';
 import { SkiDataService } from '../services/skiDataService';
 import { DatePickerButton } from './DatePickerButton';
 import { loadAppState, saveAppState } from '../utils/localStorage';
@@ -142,7 +143,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
   const [returnsOnDate, setReturnsOnDate] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [returnsOverdue, setReturnsOverdue] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  // Zmiana wymusza ponowne wczytanie widoku "Wolny sprzęt"
+  // Wymusza ponowne wczytanie listy zwrotów lub wolnego sprzętu.
   const [refreshToken, setRefreshToken] = useState(0);
   // src/components/ReservationsView.tsx: Stany dla statystyk kategorii sprzętu w zwrotach
   const emptyStatsInit: EquipmentCategoryStats = {
@@ -404,39 +405,6 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
     }
   };
 
-  // src/components/ReservationsView.tsx: Funkcja odświeżania liczników zwrotów
-  const refreshReturnsCount = async () => {
-    if (!returnDate) return;
-
-    setIsRefreshing(true);
-    try {
-      // Wymuś odświeżenie połączenia Java Bridge do bazy HSQLDB
-      // (Bridge utrzymuje połączenie przez 2 min - bez tego odczytuje stare dane)
-      try {
-        await AuthService.fetch('/api/firesnow/refresh', { method: 'POST' });
-      } catch {
-        // Ignoruj błąd Bridge - kontynuuj z tym co mamy
-        logger.warn('ReservationsView: Nie udało się odświeżyć Bridge, kontynuuję');
-      }
-
-      // Wyczyść cache aby pobrać świeże dane
-      ReservationApiClient.clearCache();
-
-      // Przelicz liczniki i statystyki
-      const result = await countReturnsForDate(returnDate);
-      setReturnsOnDate(result.onDate);
-      setReturnsOverdue(result.overdue);
-      setOnDateStats(result.onDateStats);
-      setOverdueStats(result.overdueStats);
-
-      logger.info('ReservationsView: Odświeżono liczniki zwrotów', result);
-    } catch (error) {
-      logger.error('ReservationsView: Błąd odświeżania liczników zwrotów', error);
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
   // Pełne odświeżenie danych: wymusza reload w FireSnow Bridge oraz czyści cache
   const handleFullRefresh = async () => {
     setIsRefreshing(true);
@@ -449,7 +417,12 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
       ReservationApiClient.clearCache();
       if (viewType === 'returns') {
         if (returnDate) {
-          await refreshReturnsCount();
+          setRefreshToken(t => t + 1);
+          const result = await countReturnsForDate(returnDate);
+          setReturnsOnDate(result.onDate);
+          setReturnsOverdue(result.overdue);
+          setOnDateStats(result.onDateStats);
+          setOverdueStats(result.overdueStats);
         }
       } else if (viewType === 'free') {
         SkiDataService.clearCache();
@@ -1027,53 +1000,25 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
         {/* Overlay dla lepszej czytelności */}
         <div className="absolute inset-0 bg-black/20 pointer-events-none z-0"></div>
 
-        <div className="relative z-10 max-w-4xl mx-auto">
-          {!returnDate ? (
-            // STAN 1: Wybór daty
-            <div className="bg-black/20 rounded-xl border border-white/10 shadow-lg backdrop-blur-md p-6 lg:p-8">
-              <h2 className="text-2xl lg:text-3xl font-bold text-white mb-6 text-center">
-                🔄 Zwroty Sprzętu
-              </h2>
+        <div className="relative z-10 max-w-4xl mx-auto space-y-6">
+          <div className="relative z-10 bg-black/30 backdrop-blur-md rounded-xl border border-white/10 shadow-lg p-4">
+            <h2 className="text-xl lg:text-2xl font-bold text-white mb-3">🔄 Zwroty sprzętu</h2>
+            <DatePickerButton
+              label="Wybierz datę zwrotów"
+              icon="🔄"
+              value={returnDate}
+              onChange={setReturnDate}
+            />
+            {!returnDate && (
+              <p className="text-blue-200 text-sm mt-3">
+                Wybierz datę, aby zobaczyć zwrócony sprzęt, jego najbliższe rezerwacje i zaległe zwroty.
+              </p>
+            )}
+          </div>
 
-              <div className="space-y-6">
-                <DatePickerButton
-                  label="Wybierz datę zwrotów"
-                  icon="🔄"
-                  value={returnDate}
-                  onChange={setReturnDate}
-                />
-
-                <div className="bg-blue-600/30 border border-blue-500 rounded-lg p-4">
-                  <p className="text-blue-200 text-sm font-medium">
-                    ℹ️ Wybierz datę, aby zobaczyć liczbę umów kończących się tego dnia oraz zaległe zwroty.
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => setViewType('reservations')}
-                  className="w-full py-4 px-6 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-lg"
-                >
-                  ← Powrót do rezerwacji
-                </button>
-              </div>
-            </div>
-          ) : (
-            // STAN 2: Wyświetlenie liczników
+          {returnDate && (
             <div className="space-y-6">
-              {/* Nagłówek sticky */}
-              <div className="sticky top-0 z-10 bg-black/30 backdrop-blur-md rounded-xl border border-white/10 shadow-lg p-4 mb-6">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-xl lg:text-2xl font-bold text-white">
-                    📅 Zwroty na dzień: {formatDate(returnDate)}
-                  </h2>
-                  <button
-                    onClick={() => setReturnDate('')}
-                    className="px-4 py-2 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-sm"
-                  >
-                    Zmień datę
-                  </button>
-                </div>
-              </div>
+              <ReturnedEquipmentList key={`${returnDate}:${refreshToken}`} date={returnDate} />
 
               {/* Sekcja 1: Zwroty z wybranego dnia */}
               <div className={`rounded-xl border shadow-lg backdrop-blur-md p-6 lg:p-8 ${
@@ -1131,7 +1076,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
               {/* Przyciski akcji */}
               <div className="flex flex-col sm:flex-row gap-4">
                 <button
-                  onClick={refreshReturnsCount}
+                  onClick={handleFullRefresh}
                   disabled={isRefreshing}
                   className="flex-1 py-4 px-6 bg-[#0f2744]/50 hover:bg-[#0f2744]/70 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg border border-white/5 hover:border-white/20 font-bold uppercase tracking-wider transition-all shadow-sm text-lg flex items-center justify-center gap-2"
                 >
@@ -1274,8 +1219,8 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
                 </button>
               </div>
 
-              {/* Pola do wpisywania daty od i do - ukryj dla widoków specjalnych: wydania, serwis, sprawdź */}
-              {!['handout', 'service', 'check', 'free'].includes(viewType) && (
+              {/* Daty zakresu tylko dla widoków wspólnej tabeli. */}
+              {!['handout', 'service', 'check', 'free', 'returns'].includes(viewType) && (
                 <>
                   <div className="flex flex-col lg:flex-row gap-4 mb-4">
                     <div className="flex-1">
@@ -1364,8 +1309,8 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
             </div>
           </div>
 
-          {/* Wyszukiwanie - responsywne - ukryj dla widoku "Wydania" */}
-          {!['handout', 'service', 'check', 'free'].includes(viewType) && (
+          {/* Wyszukiwanie tylko dla widoków wspólnej tabeli. */}
+          {!['handout', 'service', 'check', 'free', 'returns'].includes(viewType) && (
             <div className="space-y-3">
               {/* Wyszukiwarka - responsywna */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">

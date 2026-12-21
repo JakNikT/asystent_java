@@ -19,6 +19,14 @@ export interface ReservationData {
   status?: number;      // 0 = aktywna rezerwacja, != 0 = wydana/nieaktywna (z FireSnow)
 }
 
+export interface ReturnedEquipment {
+  obiekt_id: number;
+  sprzet: string;
+  kod: string;
+  zwrot: string; // Czas lokalny wypożyczalni, bez offsetu
+  nastepna_rezerwacja: { od: string; do: string | null } | null;
+}
+
 export interface ReservationInfo {
   id: string;
   clientName: string;

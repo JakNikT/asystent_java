@@ -10,6 +10,11 @@ import com.sun.net.httpserver.HttpExchange;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Properties;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -483,6 +488,90 @@ public class FireSnowBridge {
         }
     }
     
+    private static final ZoneId RENTAL_ZONE = ZoneId.of("Europe/Warsaw");
+
+    static String returnedEquipmentForDate(Connection conn, LocalDate day, Instant now) throws SQLException {
+        // STOPTIME is epoch milliseconds; reservation timestamps are local FireSnow times.
+        String sql = """
+            SELECT returned.RENTOBJECT_ID, returned.returned_at, eq.NAME, eq.CODE,
+                   next_res.BEGINDATE, next_res.ENDDATE
+            FROM (
+                SELECT RENTOBJECT_ID, MAX(STOPTIME) AS returned_at
+                FROM SESSIONINFOFGHJ
+                WHERE STOPTIME >= ? AND STOPTIME < ? AND STOPTIME <> 0 AND RENTOBJECT_ID > 0
+                GROUP BY RENTOBJECT_ID
+            ) returned
+            LEFT JOIN ABSTRACTENTITYCM eq ON eq.ID = returned.RENTOBJECT_ID
+            LEFT JOIN RESERVATIONPOSITION next_res ON next_res.ID = (
+                SELECT rp.ID
+                FROM RESERVATIONPOSITION rp
+                WHERE rp.RENTOBJECT_ID = returned.RENTOBJECT_ID
+                  AND (rp.STATUS = 0 OR rp.STATUS IS NULL) AND rp.BEGINDATE >= ?
+                ORDER BY rp.BEGINDATE, rp.ID
+                FETCH FIRST 1 ROW ONLY
+            )
+            ORDER BY next_res.BEGINDATE NULLS LAST, returned.RENTOBJECT_ID
+            """;
+
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, day.atStartOfDay(RENTAL_ZONE).toInstant().toEpochMilli());
+            stmt.setLong(2, day.plusDays(1).atStartOfDay(RENTAL_ZONE).toInstant().toEpochMilli());
+            stmt.setObject(3, LocalDateTime.ofInstant(now, RENTAL_ZONE));
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                StringBuilder json = new StringBuilder("[");
+                while (rs.next()) {
+                    if (json.length() > 1) json.append(',');
+                    json.append("{\"obiekt_id\":").append(rs.getLong("RENTOBJECT_ID"))
+                        .append(",\"sprzet\":\"").append(escapeJson(rs.getString("NAME")))
+                        .append("\",\"kod\":\"").append(escapeJson(rs.getString("CODE")))
+                        .append("\",\"zwrot\":\"")
+                        .append(LocalDateTime.ofInstant(Instant.ofEpochMilli(rs.getLong("returned_at")), RENTAL_ZONE))
+                        .append("\",\"nastepna_rezerwacja\":");
+
+                    LocalDateTime start = rs.getObject("BEGINDATE", LocalDateTime.class);
+                    if (start == null) {
+                        json.append("null");
+                    } else {
+                        LocalDateTime end = rs.getObject("ENDDATE", LocalDateTime.class);
+                        json.append("{\"od\":\"").append(start).append("\",\"do\":");
+                        if (end == null) json.append("null");
+                        else json.append('"').append(end).append('"');
+                        json.append('}');
+                    }
+                    json.append('}');
+                }
+                return json.append(']').toString();
+            }
+        }
+    }
+
+    static class ZwrotyDlaDatyHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String date = parseQuery(exchange.getRequestURI().getRawQuery()).get("date");
+            if (date == null || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || date.startsWith("0000")) {
+                sendJson(exchange, 400, "{\"error\":\"Podaj prawidłową datę w formacie YYYY-MM-DD\"}");
+                return;
+            }
+
+            LocalDate day;
+            try {
+                day = LocalDate.parse(date);
+            } catch (DateTimeParseException e) {
+                sendJson(exchange, 400, "{\"error\":\"Podaj prawidłową datę w formacie YYYY-MM-DD\"}");
+                return;
+            }
+
+            try (DbSession session = openSession()) {
+                sendJson(exchange, 200, returnedEquipmentForDate(session.connection, day, Instant.now()));
+            } catch (SQLException e) {
+                System.err.println("FireSnowBridge: Could not load returned equipment: " + e.getMessage());
+                sendJson(exchange, 500, "{\"error\":\"Błąd pobierania zwróconego sprzętu\"}");
+            }
+        }
+    }
+
     /**
      * Handler for endpoint /api/narty/zarezerwowane
      * Returns list of reserved skis (grouped, which are occupied)
@@ -1543,6 +1632,7 @@ ResultSet rsRent = stmtRent.executeQuery();
             server.createContext("/api/rezerwacje/aktywne", new AktywnRezerwacjeHandler());
             server.createContext("/api/wypozyczenia/aktualne", new AktywneWypozyczeniaHandler());
             server.createContext("/api/wypozyczenia/przeszle", new PrzeszleWypozyczeniaHandler());
+            server.createContext("/api/wypozyczenia/zwroty", new ZwrotyDlaDatyHandler());
             server.createContext("/api/narty/zarezerwowane", new ZarezerwowaneNartyHandler());
             server.createContext("/api/dostepnosc/okres", new DostepnoscOkresHandler());
             server.createContext("/api/sprzet/wszystkie", new WszystkieSprzetHandler());
@@ -1568,6 +1658,7 @@ ResultSet rsRent = stmtRent.executeQuery();
             System.out.println("  GET /api/rezerwacje/aktywne       - Get active reservations");
             System.out.println("  GET /api/wypozyczenia/aktualne    - Get active rentals");
             System.out.println("  GET /api/wypozyczenia/przeszle    - Get past rentals (returned)");
+            System.out.println("  GET /api/wypozyczenia/zwroty      - Get returned equipment with next reservations");
             System.out.println("  GET /api/narty/zarezerwowane      - Get reserved skis");
             System.out.println("  GET /api/dostepnosc/okres         - Get availability for date range");
             System.out.println("  GET /api/sprzet/wszystkie          - Get all equipment with full parameters");

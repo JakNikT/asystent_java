@@ -7,6 +7,7 @@ import { config } from '../config/env.js';
 import { fireSnowService } from './fireSnowService.js';
 import logger from '../config/logger.js';
 import type { FireSnowRental, Reservation } from '../types/services.types.js';
+import type { ReturnedEquipment } from '../../types/reservation.types.js';
 
 /**
  * Mapuje wypożyczenie z FireSnow API na format aplikacji (aktywne)
@@ -93,6 +94,13 @@ function mapFireSnowPastRental(item: FireSnowRental): Reservation & { source: st
 }
 
 export const rentalService = {
+    async getReturnedEquipment(date: string): Promise<ReturnedEquipment[]> {
+        if (!config.useFireSnowApi) {
+            throw Object.assign(new Error('FireSnow API jest wyłączone'), { statusCode: 503 });
+        }
+        return fireSnowService.getReturnedEquipment(date);
+    },
+
     /**
      * Pobiera aktywne wypożyczenia
      */

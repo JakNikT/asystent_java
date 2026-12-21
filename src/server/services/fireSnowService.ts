@@ -5,6 +5,7 @@
 
 import { config } from '../config/env.js';
 import logger from '../config/logger.js';
+import type { ReturnedEquipment } from '../../types/reservation.types.js';
 import type {
     FireSnowReservation,
     FireSnowRental,
@@ -87,6 +88,10 @@ export const fireSnowService = {
      */
     async getPastRentals(): Promise<FireSnowRental[]> {
         return fetchFireSnow<FireSnowRental[]>('/api/wypozyczenia/przeszle');
+    },
+
+    async getReturnedEquipment(date: string): Promise<ReturnedEquipment[]> {
+        return fetchFireSnow<ReturnedEquipment[]>(`/api/wypozyczenia/zwroty?${new URLSearchParams({ date })}`);
     },
 
     /**

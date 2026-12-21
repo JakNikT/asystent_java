@@ -9,6 +9,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type * as BaselineService from '../server/services/conflictBaselineService';
 
+vi.hoisted(() => vi.stubEnv('USE_FIRESNOW_API', 'true'));
+
 vi.mock('../server/config/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
@@ -19,6 +21,14 @@ vi.mock('../server/services/fireSnowService', () => ({
       reservations: [{ kod: 'N1', od: '2026-02-01 11:00:00.0', do: '2026-02-05 19:00:00.0', klient: 'Jan Kowalski', klient_id: 7, uwagi: 'tajne', sprzet: 'NARTY TEST' }],
       rentals: [{ kod: 'N2', od: 1767225600000, do: 1767484800000, klient: 'Anna Nowak', sprzet: 'NARTY TEST 2' }]
     })),
+    getActiveRentals: vi.fn(async () => []),
+    getReturnedEquipment: vi.fn(async (date: string) => {
+      if (date === '2026-03-30') throw new Error('FireSnow API niedostępne');
+      return [{
+        obiekt_id: 7, sprzet: 'Narty', kod: 'N7', zwrot: '2026-03-29T11:00',
+        nastepna_rezerwacja: { od: '2026-03-30T14:00', do: '2026-03-31T14:00' }
+      }];
+    }),
     refreshCache: vi.fn(async () => ({ status: 'ok' })),
     checkHealth: vi.fn(async () => ({ status: 'ok' }))
   }
@@ -26,10 +36,6 @@ vi.mock('../server/services/fireSnowService', () => ({
 
 vi.mock('../server/services/historyService', () => ({
   historyService: { searchClients: vi.fn(async () => []), getClientDates: vi.fn(async () => []), getClientEquipment: vi.fn(async () => []) }
-}));
-
-vi.mock('../server/services/rentalService', () => ({
-  rentalService: { getActive: vi.fn(async () => []), getPast: vi.fn(async () => []) }
 }));
 
 vi.mock('../server/services/conflictBaselineService', async importOriginal => {
@@ -71,6 +77,7 @@ describe('trasy z danymi klientów wymagają tokenu pracownika', () => {
     ['GET', '/api/historia/firesnow/klient/1/sprzet?dokument=1'],
     ['GET', '/api/wypozyczenia/aktualne'],
     ['GET', '/api/wypozyczenia/przeszle'],
+    ['GET', '/api/wypozyczenia/zwroty?date=2026-03-29'],
     ['POST', '/api/firesnow/refresh'],
     ['GET', '/api/reservations'],
     ['PUT', '/api/skis/1']
@@ -91,6 +98,25 @@ describe('trasy z danymi klientów wymagają tokenu pracownika', () => {
   it('token z błędnym podpisem jest odrzucany', async () => {
     const res = await call('/api/wypozyczenia/aktualne', { headers: { Authorization: 'Bearer abc.def' } });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /api/wypozyczenia/zwroty', () => {
+  const path = '/api/wypozyczenia/zwroty';
+
+  it.each(['', '?date=2026-02-29', '?date=2026-03-29&date=2026-03-30'])('odrzuca nieprawidłową datę (%s)', async query => {
+    expect((await call(path + query, { headers: bearer() })).status).toBe(400);
+  });
+
+  it('pokazuje termin następnej rezerwacji zwróconego egzemplarza', async () => {
+    const res = await call(`${path}?date=2026-03-29`, { headers: bearer() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject([{ kod: 'N7', nastepna_rezerwacja: { od: '2026-03-30T14:00' } }]);
+  });
+
+  it('odróżnia niedostępność FireSnow od pustej listy', async () => {
+    const res = await call(`${path}?date=2026-03-30`, { headers: bearer() });
+    expect(res.status).toBeGreaterThanOrEqual(500);
   });
 });
 
