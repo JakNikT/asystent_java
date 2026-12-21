@@ -30,7 +30,7 @@ vi.mock('../server/services/fireSnowService', () => ({
         { obiekt_id: 9, kod: 'B9', group_id: 140001, parent_group_id: 131361, nastepna_rezerwacja: null },
         { obiekt_id: 10, kod: 'B10', group_id: 140002, parent_group_id: 131533, nastepna_rezerwacja: null },
         { obiekt_id: 11, kod: 'K11', group_id: 38528, parent_group_id: null, nastepna_rezerwacja: null }
-      ].map(item => ({ ...item, sprzet: 'Model', zwrot: '2026-03-29T11:00' }));
+      ].map(item => ({ ...item, sprzet: 'Model', zwrot: '2026-03-29T11:00', oczekuje_na_zwrot: item.kod === 'D8' }));
     }),
     refreshCache: vi.fn(async () => ({ status: 'ok' })),
     checkHealth: vi.fn(async () => ({ status: 'ok' }))
@@ -115,8 +115,8 @@ describe('GET /api/wypozyczenia/zwroty', () => {
     const res = await call(`${path}?date=2026-03-29`, { headers: bearer() });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject([
-      { kod: 'N7', kategoria: 'narty', nastepna_rezerwacja: { od: '2026-03-30T14:00' } },
-      { kod: 'D8', kategoria: 'deski' },
+      { kod: 'N7', kategoria: 'narty', oczekuje_na_zwrot: false, nastepna_rezerwacja: { od: '2026-03-30T14:00' } },
+      { kod: 'D8', kategoria: 'deski', oczekuje_na_zwrot: true, zwrot: '2026-03-29T11:00' },
       { kod: 'B9', kategoria: 'buty' },
       { kod: 'B10', kategoria: 'buty' },
       { kod: 'K11', kategoria: null }

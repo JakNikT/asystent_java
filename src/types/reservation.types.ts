@@ -25,7 +25,8 @@ export interface ReturnedEquipment {
   obiekt_id: number;
   sprzet: string;
   kod: string;
-  zwrot: string; // Czas lokalny wypożyczalni, bez offsetu
+  zwrot: string; // Czas faktyczny lub termin planowany, w czasie lokalnym wypożyczalni
+  oczekuje_na_zwrot: boolean;
   kategoria: ReturnedEquipmentCategory | null;
   nastepna_rezerwacja: { od: string; do: string | null } | null;
 }

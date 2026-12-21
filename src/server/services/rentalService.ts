@@ -105,6 +105,7 @@ export const rentalService = {
             sprzet: item.sprzet,
             kod: item.kod,
             zwrot: item.zwrot,
+            oczekuje_na_zwrot: item.oczekuje_na_zwrot,
             nastepna_rezerwacja: item.nastepna_rezerwacja,
             kategoria: mapReturnedEquipmentCategory(item.group_id, item.parent_group_id)
         }));
