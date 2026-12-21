@@ -141,6 +141,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
   // src/components/ReservationsView.tsx: Stany dla widoku zwrotów
   const [returnDate, setReturnDate] = useState<string>(savedReturnsState?.returnDate || '');
   const [returnedEquipmentFilter, setReturnedEquipmentFilter] = useState<ReturnedEquipmentFilter>('all');
+  const [sortByReturnTime, setSortByReturnTime] = useState(false);
   const [returnsOnDate, setReturnsOnDate] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [returnsOverdue, setReturnsOverdue] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -1024,6 +1025,8 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
                 date={returnDate}
                 filter={returnedEquipmentFilter}
                 onFilterChange={setReturnedEquipmentFilter}
+                sortByReturnTime={sortByReturnTime}
+                onSortByReturnTimeChange={setSortByReturnTime}
               />
 
               {/* Sekcja 1: Zwroty z wybranego dnia */}

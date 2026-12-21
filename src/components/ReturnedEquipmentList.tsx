@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ReservationApiClient } from '../services/reservationApiClient';
 import type { ReturnedEquipment, ReturnedEquipmentCategory } from '../types/reservation.types';
 
@@ -23,9 +23,11 @@ interface Props {
   date: string;
   filter: ReturnedEquipmentFilter;
   onFilterChange: (filter: ReturnedEquipmentFilter) => void;
+  sortByReturnTime: boolean;
+  onSortByReturnTimeChange: (enabled: boolean) => void;
 }
 
-export function ReturnedEquipmentList({ date, filter, onFilterChange }: Props) {
+export function ReturnedEquipmentList({ date, filter, onFilterChange, sortByReturnTime, onSortByReturnTimeChange }: Props) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -42,27 +44,46 @@ export function ReturnedEquipmentList({ date, filter, onFilterChange }: Props) {
     return () => controller.abort();
   }, [date]);
 
-  const items = state.status === 'ready'
-    ? filter === 'all' ? state.items : state.items.filter(item => item.kategoria === filter)
-    : [];
+  const items = useMemo(() => {
+    if (state.status !== 'ready') return [];
+    if (filter === 'all' && !sortByReturnTime) return state.items;
+
+    const visible = filter === 'all' ? state.items.slice() : state.items.filter(item => item.kategoria === filter);
+    // Pełne znaczniki ISO zachowują kolejność także w obrębie jednej wyświetlonej minuty.
+    if (sortByReturnTime) visible.sort((a, b) => a.zwrot < b.zwrot ? 1 : a.zwrot > b.zwrot ? -1 : 0);
+    return visible;
+  }, [state, filter, sortByReturnTime]);
 
   return (
     <section aria-labelledby="returned-equipment-heading" className="rounded-xl bg-black/30 border border-white/10 p-4 text-white">
       <h3 id="returned-equipment-heading" className="text-xl font-bold mb-3">Zwrócony sprzęt i najbliższe rezerwacje</h3>
-      <div role="group" aria-label="Rodzaj zwróconego sprzętu" className="flex flex-wrap gap-2 mb-4">
-        {filters.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={filter === value}
-            onClick={() => onFilterChange(value)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold border border-white/20 ${
-              filter === value ? 'bg-white text-primary' : 'bg-[#0f2744]/90 text-white hover:bg-[#0f2744]'
-            }`}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div role="group" aria-label="Rodzaj zwróconego sprzętu" className="flex flex-wrap gap-2">
+          {filters.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => onFilterChange(value)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold border border-white/20 ${
+                filter === value ? 'bg-white text-primary' : 'bg-[#0f2744]/90 text-white hover:bg-[#0f2744]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          Sortuj według
+          <select
+            value={sortByReturnTime ? 'return-time' : 'reservation'}
+            onChange={event => onSortByReturnTimeChange(event.target.value === 'return-time')}
+            className="max-w-full rounded-lg px-3 py-2 bg-[#0f2744] border border-white/20"
           >
-            {label}
-          </button>
-        ))}
+            <option value="reservation">Najbliższej rezerwacji</option>
+            <option value="return-time">Godziny zwrotu (od najnowszej)</option>
+          </select>
+        </label>
       </div>
       {state.status === 'ready' ? (
         items.length === 0 ? (
@@ -77,8 +98,8 @@ export function ReturnedEquipmentList({ date, filter, onFilterChange }: Props) {
               <thead className="bg-[#0f2744]/90">
                 <tr>
                   <th scope="col" className="p-3">Sprzęt</th>
-                  <th scope="col" className="p-3">Godzina zwrotu</th>
-                  <th scope="col" className="p-3">Najbliższa rezerwacja (od – do)</th>
+                  <th scope="col" aria-sort={sortByReturnTime ? 'descending' : undefined} className="p-3">Godzina zwrotu</th>
+                  <th scope="col" aria-sort={sortByReturnTime ? undefined : 'ascending'} className="p-3">Najbliższa rezerwacja (od – do)</th>
                 </tr>
               </thead>
               <tbody>
