@@ -19,11 +19,14 @@ export interface ReservationData {
   status?: number;      // 0 = aktywna rezerwacja, != 0 = wydana/nieaktywna (z FireSnow)
 }
 
+export type ReturnedEquipmentCategory = 'narty' | 'deski' | 'buty';
+
 export interface ReturnedEquipment {
   obiekt_id: number;
   sprzet: string;
   kod: string;
   zwrot: string; // Czas lokalny wypożyczalni, bez offsetu
+  kategoria: ReturnedEquipmentCategory | null;
   nastepna_rezerwacja: { od: string; do: string | null } | null;
 }
 

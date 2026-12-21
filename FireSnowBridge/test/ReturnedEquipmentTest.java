@@ -9,8 +9,12 @@ public class ReturnedEquipmentTest {
              var stmt = conn.createStatement()) {
             stmt.execute("CREATE TABLE SESSIONINFOFGHJ(RENTOBJECT_ID BIGINT, STOPTIME BIGINT)");
             stmt.execute("CREATE TABLE ABSTRACTENTITYCM(ID BIGINT PRIMARY KEY, NAME VARCHAR(100), CODE VARCHAR(20))");
+            stmt.execute("CREATE TABLE RENTOBJECTS(ID BIGINT PRIMARY KEY, RENTGROUP_ID BIGINT)");
+            stmt.execute("CREATE TABLE RENT_GROUPS(ID BIGINT PRIMARY KEY, RENTGROUP_ID BIGINT)");
             stmt.execute("CREATE TABLE RESERVATIONPOSITION(ID BIGINT PRIMARY KEY, RENTOBJECT_ID BIGINT, STATUS INT, BEGINDATE TIMESTAMP, ENDDATE TIMESTAMP)");
             stmt.execute("INSERT INTO ABSTRACTENTITYCM VALUES (1, 'Buty', 'B1'), (2, 'Narty', 'N2'), (3, 'Narty', 'N3')");
+            stmt.execute("INSERT INTO RENTOBJECTS VALUES (1, 83760), (2, 140000)");
+            stmt.execute("INSERT INTO RENT_GROUPS VALUES (83760, NULL), (140000, 130615)");
 
             // Dzień zmiany czasu w Polsce ma 23 godziny: [28.03 23:00Z, 29.03 22:00Z).
             long start = Instant.parse("2026-03-28T23:00:00Z").toEpochMilli();
@@ -33,9 +37,9 @@ public class ReturnedEquipmentTest {
             var now = Instant.parse("2026-03-30T12:00:00Z");
             var actual = FireSnowBridge.returnedEquipmentForDate(conn, LocalDate.parse("2026-03-29"), now);
             var expected = """
-                [{"obiekt_id":2,"sprzet":"Narty","kod":"N2","zwrot":"2026-03-29T23:59:59.999","nastepna_rezerwacja":{"od":"2026-03-30T14:00","do":null}},
-                {"obiekt_id":1,"sprzet":"Buty","kod":"B1","zwrot":"2026-03-29T00:00","nastepna_rezerwacja":{"od":"2026-03-30T14:15","do":"2026-03-31T16:00"}},
-                {"obiekt_id":3,"sprzet":"Narty","kod":"N3","zwrot":"2026-03-29T00:00","nastepna_rezerwacja":null}]
+                [{"obiekt_id":2,"sprzet":"Narty","kod":"N2","zwrot":"2026-03-29T23:59:59.999","group_id":140000,"parent_group_id":130615,"nastepna_rezerwacja":{"od":"2026-03-30T14:00","do":null}},
+                {"obiekt_id":1,"sprzet":"Buty","kod":"B1","zwrot":"2026-03-29T00:00","group_id":83760,"parent_group_id":null,"nastepna_rezerwacja":{"od":"2026-03-30T14:15","do":"2026-03-31T16:00"}},
+                {"obiekt_id":3,"sprzet":"Narty","kod":"N3","zwrot":"2026-03-29T00:00","group_id":null,"parent_group_id":null,"nastepna_rezerwacja":null}]
                 """.replace("\n", "");
             if (!actual.equals(expected)) throw new AssertionError("Unexpected returned equipment: " + actual);
             if (!FireSnowBridge.returnedEquipmentForDate(conn, LocalDate.parse("2026-03-31"), now).equals("[]")) {

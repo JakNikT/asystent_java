@@ -492,12 +492,13 @@ public class FireSnowBridge {
     
     private static final ZoneId RENTAL_ZONE = ZoneId.of("Europe/Warsaw");
 
-    private record ReturnedEquipment(long id, long stopTime, String name, String code) {}
+    private record ReturnedEquipment(long id, long stopTime, String name, String code, Long groupId, Long parentGroupId) {}
 
     static String returnedEquipmentForDate(Connection conn, LocalDate day, Instant now) throws SQLException {
         // STOPTIME is epoch milliseconds; reservation timestamps are local FireSnow times.
         String returnedSql = """
-            SELECT returned.RENTOBJECT_ID, returned.returned_at, eq.NAME, eq.CODE
+            SELECT returned.RENTOBJECT_ID, returned.returned_at, eq.NAME, eq.CODE,
+                   ro.RENTGROUP_ID AS group_id, rg.RENTGROUP_ID AS parent_group_id
             FROM (
                 SELECT RENTOBJECT_ID, MAX(STOPTIME) AS returned_at
                 FROM SESSIONINFOFGHJ
@@ -505,6 +506,8 @@ public class FireSnowBridge {
                 GROUP BY RENTOBJECT_ID
             ) returned
             LEFT JOIN ABSTRACTENTITYCM eq ON eq.ID = returned.RENTOBJECT_ID
+            LEFT JOIN RENTOBJECTS ro ON ro.ID = returned.RENTOBJECT_ID
+            LEFT JOIN RENT_GROUPS rg ON rg.ID = ro.RENTGROUP_ID
             ORDER BY returned.RENTOBJECT_ID
             """;
 
@@ -515,7 +518,8 @@ public class FireSnowBridge {
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
                     long id = rs.getLong("RENTOBJECT_ID");
-                    pending.put(id, new ReturnedEquipment(id, rs.getLong("returned_at"), rs.getString("NAME"), rs.getString("CODE")));
+                    pending.put(id, new ReturnedEquipment(id, rs.getLong("returned_at"), rs.getString("NAME"), rs.getString("CODE"),
+                        rs.getObject("group_id", Long.class), rs.getObject("parent_group_id", Long.class)));
                 }
             }
         }
@@ -563,7 +567,9 @@ public class FireSnowBridge {
             .append("\",\"kod\":\"").append(escapeJson(item.code()))
             .append("\",\"zwrot\":\"")
             .append(LocalDateTime.ofInstant(Instant.ofEpochMilli(item.stopTime()), RENTAL_ZONE))
-            .append("\",\"nastepna_rezerwacja\":");
+            .append("\",\"group_id\":").append(item.groupId())
+            .append(",\"parent_group_id\":").append(item.parentGroupId())
+            .append(",\"nastepna_rezerwacja\":");
 
         if (start == null) {
             json.append("null");

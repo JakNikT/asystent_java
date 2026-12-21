@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ReservationApiClient } from '../services/reservationApiClient';
-import type { ReturnedEquipment } from '../types/reservation.types';
+import type { ReturnedEquipment, ReturnedEquipmentCategory } from '../types/reservation.types';
 
 // Daty z FireSnow są już w czasie lokalnym wypożyczalni.
 const formatDateTime = (value: string) =>
@@ -10,7 +10,22 @@ type LoadState =
   | { status: 'loading' | 'error' }
   | { status: 'ready'; items: ReturnedEquipment[] };
 
-export function ReturnedEquipmentList({ date }: { date: string }) {
+export type ReturnedEquipmentFilter = 'all' | ReturnedEquipmentCategory;
+
+const filters: ReadonlyArray<{ value: ReturnedEquipmentFilter; label: string }> = [
+  { value: 'all', label: 'Wszystko' },
+  { value: 'narty', label: 'Narty' },
+  { value: 'deski', label: 'Deski' },
+  { value: 'buty', label: 'Buty' },
+];
+
+interface Props {
+  date: string;
+  filter: ReturnedEquipmentFilter;
+  onFilterChange: (filter: ReturnedEquipmentFilter) => void;
+}
+
+export function ReturnedEquipmentList({ date, filter, onFilterChange }: Props) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -27,12 +42,35 @@ export function ReturnedEquipmentList({ date }: { date: string }) {
     return () => controller.abort();
   }, [date]);
 
+  const items = state.status === 'ready'
+    ? filter === 'all' ? state.items : state.items.filter(item => item.kategoria === filter)
+    : [];
+
   return (
     <section aria-labelledby="returned-equipment-heading" className="rounded-xl bg-black/30 border border-white/10 p-4 text-white">
       <h3 id="returned-equipment-heading" className="text-xl font-bold mb-3">Zwrócony sprzęt i najbliższe rezerwacje</h3>
+      <div role="group" aria-label="Rodzaj zwróconego sprzętu" className="flex flex-wrap gap-2 mb-4">
+        {filters.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter === value}
+            onClick={() => onFilterChange(value)}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold border border-white/20 ${
+              filter === value ? 'bg-white text-primary' : 'bg-[#0f2744]/90 text-white hover:bg-[#0f2744]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {state.status === 'ready' ? (
-        state.items.length === 0 ? (
-          <p role="status">Tego dnia nie odnotowano zwrotów sprzętu.</p>
+        items.length === 0 ? (
+          <p role="status">
+            {state.items.length === 0
+              ? 'Tego dnia nie odnotowano zwrotów sprzętu.'
+              : 'Tego dnia nie odnotowano zwrotów sprzętu tego rodzaju.'}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table aria-labelledby="returned-equipment-heading" className="w-full text-left text-sm">
@@ -44,7 +82,7 @@ export function ReturnedEquipmentList({ date }: { date: string }) {
                 </tr>
               </thead>
               <tbody>
-                {state.items.map(item => {
+                {items.map(item => {
                   const next = item.nastepna_rezerwacja;
                   return (
                     <tr key={item.obiekt_id} className="border-t border-white/10 align-top">

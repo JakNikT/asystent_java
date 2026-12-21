@@ -24,10 +24,13 @@ vi.mock('../server/services/fireSnowService', () => ({
     getActiveRentals: vi.fn(async () => []),
     getReturnedEquipment: vi.fn(async (date: string) => {
       if (date === '2026-03-30') throw new Error('FireSnow API niedostępne');
-      return [{
-        obiekt_id: 7, sprzet: 'Narty', kod: 'N7', zwrot: '2026-03-29T11:00',
-        nastepna_rezerwacja: { od: '2026-03-30T14:00', do: '2026-03-31T14:00' }
-      }];
+      return [
+        { obiekt_id: 7, kod: 'N7', group_id: 140000, parent_group_id: 130615, nastepna_rezerwacja: { od: '2026-03-30T14:00', do: '2026-03-31T14:00' } },
+        { obiekt_id: 8, kod: 'D8', group_id: 83762, parent_group_id: null, nastepna_rezerwacja: null },
+        { obiekt_id: 9, kod: 'B9', group_id: 140001, parent_group_id: 131361, nastepna_rezerwacja: null },
+        { obiekt_id: 10, kod: 'B10', group_id: 140002, parent_group_id: 131533, nastepna_rezerwacja: null },
+        { obiekt_id: 11, kod: 'K11', group_id: 38528, parent_group_id: null, nastepna_rezerwacja: null }
+      ].map(item => ({ ...item, sprzet: 'Model', zwrot: '2026-03-29T11:00' }));
     }),
     refreshCache: vi.fn(async () => ({ status: 'ok' })),
     checkHealth: vi.fn(async () => ({ status: 'ok' }))
@@ -108,10 +111,16 @@ describe('GET /api/wypozyczenia/zwroty', () => {
     expect((await call(path + query, { headers: bearer() })).status).toBe(400);
   });
 
-  it('pokazuje termin następnej rezerwacji zwróconego egzemplarza', async () => {
+  it('pokazuje termin i rozpoznaje rodzaj na podstawie grupy FireSnow, a nie nazwy modelu', async () => {
     const res = await call(`${path}?date=2026-03-29`, { headers: bearer() });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject([{ kod: 'N7', nastepna_rezerwacja: { od: '2026-03-30T14:00' } }]);
+    expect(await res.json()).toMatchObject([
+      { kod: 'N7', kategoria: 'narty', nastepna_rezerwacja: { od: '2026-03-30T14:00' } },
+      { kod: 'D8', kategoria: 'deski' },
+      { kod: 'B9', kategoria: 'buty' },
+      { kod: 'B10', kategoria: 'buty' },
+      { kod: 'K11', kategoria: null }
+    ]);
   });
 
   it('odróżnia niedostępność FireSnow od pustej listy', async () => {

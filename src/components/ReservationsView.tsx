@@ -4,7 +4,7 @@ import type { ReservationData } from '../types/reservation.types';
 import { createLogger } from '../utils/logger';
 import { EquipmentHandoutView } from './EquipmentHandoutView';
 import { FreeEquipmentView } from './FreeEquipmentView';
-import { ReturnedEquipmentList } from './ReturnedEquipmentList';
+import { ReturnedEquipmentList, type ReturnedEquipmentFilter } from './ReturnedEquipmentList';
 import { SkiDataService } from '../services/skiDataService';
 import { DatePickerButton } from './DatePickerButton';
 import { loadAppState, saveAppState } from '../utils/localStorage';
@@ -140,6 +140,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
   const dateDebounceRef = useRef<NodeJS.Timeout | null>(null);
   // src/components/ReservationsView.tsx: Stany dla widoku zwrotów
   const [returnDate, setReturnDate] = useState<string>(savedReturnsState?.returnDate || '');
+  const [returnedEquipmentFilter, setReturnedEquipmentFilter] = useState<ReturnedEquipmentFilter>('all');
   const [returnsOnDate, setReturnsOnDate] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [returnsOverdue, setReturnsOverdue] = useState<CategoryReturnCount>({ returned: 0, total: 0 });
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -1018,7 +1019,12 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({ onBackToSear
 
           {returnDate && (
             <div className="space-y-6">
-              <ReturnedEquipmentList key={`${returnDate}:${refreshToken}`} date={returnDate} />
+              <ReturnedEquipmentList
+                key={`${returnDate}:${refreshToken}`}
+                date={returnDate}
+                filter={returnedEquipmentFilter}
+                onFilterChange={setReturnedEquipmentFilter}
+              />
 
               {/* Sekcja 1: Zwroty z wybranego dnia */}
               <div className={`rounded-xl border shadow-lg backdrop-blur-md p-6 lg:p-8 ${
